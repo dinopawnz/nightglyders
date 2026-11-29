@@ -194,7 +194,8 @@ def glows():
     v = (np.arange(n_v) + 0.5) / n_v; prof = np.exp(-((v - 0.5) / 0.22) ** 2) * 0.85 + 0.15
     puls = 0.85 + 0.15 * np.cos(np.arange(n_u) / n_u * 2 * math.pi * 3)
     m = prof[:, None] * puls[None, :]
-    for name, c in (("cyan", col(60, 225, 255)), ("violet", col(170, 95, 255)), ("gold", col(255, 190, 90))):
+    for name, c in (("cyan", col(60, 225, 255)), ("violet", col(170, 95, 255)), ("gold", col(255, 190, 90)),
+                    ("red", col(255, 60, 45)), ("teal", col(30, 255, 150)), ("mustard", col(255, 180, 20)), ("cream", col(255, 246, 220))):   # (v9 crew pads)
         a = np.clip(m[..., None] * c * 1.15 + (m[..., None] ** 4) * 0.35, 0, 1)
         Image.fromarray((a * 255).astype(np.uint8)).save(OUT + "own_glow_%s.jpg" % name, "JPEG", quality=92)
 

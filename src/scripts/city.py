@@ -167,7 +167,11 @@ def pair(k, az):
     return solve(beta)[1]
 
 route_specs = []
-az = 140.0         # first climb leaves the front-left of the tree (clear of the front gate at 65-90 deg)
+# first climb leaves the front-left of the tree (clear of the front gate at 65-90 deg).  v9: the start direction and the two spacings
+# are tuned (own_fit_route.py) so that with the branches' REAL walking line the decks, doorways and crown notch stay exactly where
+# the trunk is already cut (202.86 / 325.26 / 29.47 deg)
+_RT = json.load(open("/home/claude/ng/meshy/route_tune.json")) if os.path.exists("/home/claude/ng/meshy/route_tune.json") else {"az0": 140.0, "s": [118.0, 118.0]}
+az = float(os.environ.get("NG_AZ0", _RT["az0"])); SPACE = [float(os.environ.get("NG_S0", _RT["s"][0])), float(os.environ.get("NG_S1", _RT["s"][1]))]
 for k in range(NPAIR):
     r = pair(k, az)
     # the middle line along each branch's walkable top (bots follow it the way a player follows the branch)
@@ -180,7 +184,7 @@ for k in range(NPAIR):
     hx, hz = (r["hop"][0] + r["hop_dn"][0]) / 2, (r["hop"][2] + r["hop_dn"][2]) / 2
     ps = 4.5; top = (r["hop_top"] + r["dn_top"]) / 2      # small: it sits in the gap and must not overlap the branches
     put("own_pad", T(hx, top - 0.77 * ps, hz, ry=r["az_up"], s=ps), tag="limb", role=f"pad{k}", col="own_pad_col", lit="own_pad_lit")
-    az = r["az_dn"] + 118.0
+    az = r["az_dn"] + (SPACE[k] if k < len(SPACE) else 118.0)
 
 # ---------------------------------------------------------------- decoration: boughs, canopy, roots
 rng = np.random.default_rng(7)

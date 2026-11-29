@@ -29,6 +29,10 @@ MATS = {
     "rope":    dict(base="own_wood_c", normal="own_wood_n", tint=(0.55, 0.75, 0.85), rough=0.9, ns=0.6),
     "glow_cyan":   dict(base="own_glow_cyan", emis="own_glow_cyan", tint=(1, 1, 1), glow=(1, 1, 1), strength=2.2, rough=0.4, unlit_like=True),
     "glow_violet": dict(base="own_glow_violet", emis="own_glow_violet", tint=(1, 1, 1), glow=(1, 1, 1), strength=2.2, rough=0.4, unlit_like=True),
+    "glow_red": dict(base="own_glow_red", emis="own_glow_red", tint=(1, 1, 1), glow=(1, 1, 1), strength=2.4, rough=0.4, unlit_like=True),   # v9 crew pads
+    "glow_teal": dict(base="own_glow_teal", emis="own_glow_teal", tint=(1, 1, 1), glow=(1, 1, 1), strength=2.4, rough=0.4, unlit_like=True),   # v9 crew pads
+    "glow_mustard": dict(base="own_glow_mustard", emis="own_glow_mustard", tint=(1, 1, 1), glow=(1, 1, 1), strength=2.4, rough=0.4, unlit_like=True),   # v9 crew pads
+    "glow_cream": dict(base="own_glow_cream", emis="own_glow_cream", tint=(1, 1, 1), glow=(1, 1, 1), strength=2.4, rough=0.4, unlit_like=True),   # v9 crew pads
     "glow_gold":   dict(base="own_glow_gold", emis="own_glow_gold", tint=(1, 1, 1), glow=(1, 1, 1), strength=2.0, rough=0.4, unlit_like=True),
 }
 def lit_variant(mats):

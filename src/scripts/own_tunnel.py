@@ -135,7 +135,7 @@ def tunnel(name, az, yf, hw, H, stone_floor=False):
         if np.mean(Ng @ (-s * sg)) < 0: g_p["F"][-1] = g_p["F"][-1][:, ::-1]; g_p["N"][-1] = -Ng
     # ------------------------------------------------ the front gate's floor: stone at the Root Hall's height, a step down outside
     if stone_floor:
-        fl = 0.4
+        fl = 0.45                 # v9: 5 cm over the Root Hall floor (0.4) where they overlap - no flicker even far away
         r0 = ra.min() - 1.0; r1 = rb.max() + 1.6
         rows = []
         for t in np.linspace(0, 1, 10):

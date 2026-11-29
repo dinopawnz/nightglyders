@@ -5,6 +5,9 @@
     const A = D.A, CF = A.cf, AC = A.c;
     const LITE_SET = [];
     const F = (i) => D.F[i];
+    // v9: INVISIBLE boxes, exactly as in the Spire - never seen, only felt or clicked (every visual is still a GLB model)
+    const pad = (attrs, parent) => el("m-cube", Object.assign({ collide: "true", "collision-interval": 100, "cast-shadows": "false", color: "#000000", visible: "false" }, attrs), parent);
+    const hitBox = (attrs, parent) => el("m-cube", Object.assign({ color: "#ffffff", opacity: 0, collide: "false", "cast-shadows": "false" }, attrs), parent);
 
     // ---------------------------------------------------------------- zones (frame rate): the rooms inside the trunk and the cave
     // are only sent to the players who are there (players we haven't placed yet see everything)
@@ -54,6 +57,21 @@
       anim(bob, "y", -3, 3, 4200 + k * 330, { pingPong: true, easing: "easeInOutSine" });
       const bank = el("m-group", {}, bob); anim(bank, "rz", -14, 14, 2600 + k * 170, { pingPong: true, easing: "easeInOutSine" });
       model("glow_moth", S3(s), bank); LITE_SET.push(orb);
+    });
+    // v9 RIDEABLE MOTHS (owner: "it would be amazing if the butterflies can come near enough to the branches that you can jump on
+    // one and ride around on its back"): big moths fly slow circles that pass just outside the tips of the bare branches (search:
+    // own_mothpaths.py - every circle stays >= 1.2 m clear of every solid).  The ride is SPIRE-BOAT style: the group only SLIDES
+    // (x and z each swing back and forth on a sine - together an exact circle, nothing spins), its flat invisible back carries you;
+    // only the moth you see turns to face where it flies and flaps.
+    (D.RIDE || []).forEach(([R, y, per, start]) => {
+      const T = per * 1000, d = (start / 360) * T;
+      const g = el("m-group", { x: -R, y, z: 0 }, STAGE);
+      anim(g, "x", -R, R, T / 2, { pingPong: true, easing: "easeInOutSine", delay: d });
+      anim(g, "z", -R, R, T / 2, { pingPong: true, easing: "easeInOutSine", delay: d + T / 4 });
+      pad({ y: 0.55, width: 6.2, height: 0.7, depth: 6.2 }, g);                         // the back you stand on (top 0.9 m up)
+      const head = el("m-group", {}, g); anim(head, "ry", 0, 360, T, { delay: d });      // faces the way it flies
+      const flap = el("m-group", {}, head); anim(flap, "rz", -6, 6, 1400, { pingPong: true, easing: "easeInOutSine" });
+      model("glow_moth", Object.assign({ y: 0.2 }, S3(5.5)), flap);
     });
     D.POD.forEach(([lv]) => {
       const [g, a] = seat(lv, STAGE); const top = el("m-group", { x: a.x || 0, y: a.y || 0, z: a.z || 0 }, g);
@@ -132,12 +150,16 @@
       br.until = Math.max(br.until, now() + (ms || 7000));
       if (!br.lit) { br.lit = model(F(br.li), br.a, br.g); br.base.setAttribute("visible", "false"); }   // swap, never both (no flicker)
     }
+    // v9 (owner: "too much ringing... 1 beautiful ring is good but I don't want to hear it 100 times while walking"):
+    // ONE ring when a dark branch lights up - never again while it stays lit - and at most one ring per player every 4 s
+    const RING_AT = new Map();
     function landed(br, id) {
       const fresh = !br.lit;
       lightBranch(br);
+      if (!fresh) return;
       const p = P.get(id), at = p && now() - p.t < 2000 ? [p.x, p.y + 0.5, p.z] : br.mid;
-      if (now() - br.lastNote > 900) { br.lastNote = now(); note(br.k, at[0], at[1], at[2]); }
-      if (fresh) moths(at[0], at[1], at[2], 3);
+      if (now() - (RING_AT.get(id) || -1e9) > 4000 && now() - br.lastNote > 8000) { RING_AT.set(id, now()); br.lastNote = now(); note(br.k, at[0], at[1], at[2]); }
+      moths(at[0], at[1], at[2], 3);
     }
     every(500, () => { const t = now(); BR.forEach((br) => { if (br.lit && t > br.until && !br.on.size) { br.lit.remove(); br.lit = null; br.base.removeAttribute("visible"); } else if (br.lit && br.on.size) br.until = Math.max(br.until, t + 4000); }); });
     // THE TREE SINGS (touch a hearth's flame, or the host's "show"): every branch lights from the crown down, the scale falling
@@ -160,24 +182,40 @@
       on(m, "click", () => { if (now() < busy) return; busy = now() + 1400; tween(h, "y", 0, s * 1.4, 380, "easeOutQuad"); later(400, () => tween(h, "y", s * 1.4, 0, 420, "easeInQuad")); sfx("ng_sparkle.mp3", x, y + 1, z, 0.7); });
     });
 
-    // ---------------------------------------------------------------- THE ELEVATOR: a woven seed pod up the hollow heart of the trunk
+    // ---------------------------------------------------------------- THE ELEVATOR (v9: the Spire lift, ported)
+    // a woven seed pod up the hollow heart of the trunk.  What carries you is SPIRE-STYLE: a 1.2 m thick floor of invisible boxes and a
+    // ring of 16 invisible wall pieces, all in the pod's group that only moves UP/DOWN (never turns).  Only the pod's visible shell turns
+    // to face each floor's bridge.  At a stop the three wall pieces facing that bridge drop away while the doors are open.
+    // Buttons are invisible click boxes over the floor names and the call lanterns (small models are hard to click).
     const EV = D.E, STOPS = EV.stops.map((s) => s[1]), PODY = (k) => STOPS[k] - EV.floor;
     const POD = el("m-group", { y: PODY(1) }, STAGE), TURN = el("m-group", { ry: 90 - EV.stops[1][2] }, POD);
     model("elevator_pod_e", S3(EV.s), TURN); model("own_pod_floor", S3(EV.s), TURN);     // (our own floor in the Meshy pod shell)
-    colModel("elevator_pod_col", Object.assign({ "collision-interval": 100 }, S3(EV.s)), TURN);
-    // the pod's door: a second pod shell turned round and a little smaller closes the doorway while it rides
-    const podGate = colModel("elevator_gate_col", Object.assign({ y: -60 }, S3(EV.s)), TURN);
-    // the panel inside: the floors' names - click one
+    const PR = EV.s * 0.67, SEG = 16, WALL_H = 2.4, CHORD = 2 * (PR + 0.08) * Math.tan(Math.PI / SEG) + 0.06;
+    for (let k = 0; k < 8; k++) pad({ y: EV.floor - 0.6, ry: k * 22.5, width: 2 * PR, height: 1.2, depth: 2 * PR * Math.tan(Math.PI / 16) + 0.04 }, POD);   // floor, top flush
+    const WALLS = [];
+    for (let k = 0; k < SEG; k++) {
+      const a = (k + 0.5) * 360 / SEG, ar = a * Math.PI / 180, r = PR + 0.08;
+      const w = pad({ x: r * Math.cos(ar), y: EV.floor + WALL_H / 2, z: r * Math.sin(ar), ry: 90 - a, width: CHORD, height: WALL_H, depth: 0.16 }, POD);
+      w._a = a; w._y = EV.floor + WALL_H / 2; WALLS.push(w);
+    }
+    const facing = (k) => WALLS.filter((w) => Math.abs(((w._a - EV.stops[k][2]) % 360 + 540) % 360 - 180) < 34);
+    // the panel inside: the floors' names - click one (a click box over each name)
     const PANEL = el("m-group", { y: EV.floor + 1.2, z: -EV.s * 0.42 }, TURN);
-    EV.stops.forEach(([name], k) => { const w = model("wd_" + name, Object.assign({ y: (EV.stops.length - 1 - k) * 0.55, x: 0 }, S3(0.36)), PANEL); on(w, "click", (e) => request(k, e.detail && e.detail.connectionId)); });
+    EV.stops.forEach(([name], k) => {
+      const y = (EV.stops.length - 1 - k) * 0.55;
+      model("wd_" + name, Object.assign({ y, x: 0 }, S3(0.36)), PANEL);
+      const hb = hitBox({ y, z: 0.05, width: 1.6, height: 0.5, depth: 0.25 }, PANEL);
+      on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
+    });
     const hum = el("m-group", {}, POD);
     // landings: a lily-pad shield stands across the bridge end while the pod is away; the floor hole at the Root Hall is closed by a
-    // lily pad that slides aside when the pod comes through; a lantern at every landing calls the pod
+    // lily pad that slides aside when the pod comes through; a lantern at every landing calls the pod (click box round it)
     const LAND = EV.stops.map(([name, y, az, gate, call, zn], k) => {
       let g = null;
       if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("own_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
-      const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)), lm = model("seed_lantern", S3(2.0), lg);
-      on(lm, "click", (e) => request(k, e.detail && e.detail.connectionId));
+      const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)); model("seed_lantern", S3(2.0), lg);
+      const hb = hitBox({ y: -1.3, width: 2.2, height: 3.0, depth: 2.2 }, lg);
+      on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
       return { name, y, gate: g, gy: gate ? gate[1] : 0, lg, glow: null };
     });
     const LID = el("m-group", { y: EV.lid.y }, STAGE), LIDX = el("m-group", { z: 0 }, LID);
@@ -185,16 +223,32 @@
     let lidOpen = false;
     function lid(open) { if (open === lidOpen) return; lidOpen = open; glide(LIDX, "z", open ? 0 : EV.lid.slide, open ? EV.lid.slide : 0, 2200, "easeInOutSine"); }
     const ROOTS = EV.stops.findIndex((s) => s[0] === "roots");
-    const E = { at: 1, busy: false, req: new Set(), open: false, dir: 1, tok: 0 };
+    const E = { at: 1, busy: false, req: new Set(), open: false, dir: 1, tok: 0, deadline: 0, target: undefined, heals: 0 };
     const LIFT_SPEED = 9, DWELL = 7000;
     const moveMs = (a, b) => Math.round(Math.max(3500, Math.abs(STOPS[b] - STOPS[a]) / LIFT_SPEED * 1000 + 1800));
+    // re-send where something is to every screen without moving it (Spire v52): a fresh, already-finished animation from here to here
+    function resync(n, attr) {
+      const v = parseFloat(n.getAttribute(attr) || "0"), prev = n._rs;
+      const a = el("m-attr-anim", { attr, start: r3(v), end: r3(v), duration: 50, loop: "false", easing: "linear", "start-time": Math.round(now()) - 100 }, n);
+      n._rs = a; if (prev && prev.parentNode) prev.remove();
+    }
     function doors(open, k) {
       E.open = open;
-      podGate.setAttribute("y", open ? "-60" : "0");
+      WALLS.forEach((w) => w.setAttribute("y", String(w._y)));                       // all wall pieces up...
+      if (open) facing(k).forEach((w) => w.setAttribute("y", "-300"));              // ...except the ones facing this floor's bridge
       const l = LAND[k]; if (l.gate) l.gate.setAttribute("y", String(open ? -300 : l.gy));
     }
+    function arrive(k) {
+      const l = LAND[k]; if (l.glow) { l.glow.remove(); l.glow = null; }
+      doors(true, k); sfx("ng_lift_chime.mp3", 0, STOPS[k] + 2, 3, 0.7);
+    }
     function request(k, id) {
-      if (k === E.at && !E.busy) { if (!E.open) { doors(true, k); sfx("ng_lift_chime.mp3", 0, STOPS[k] + 2, 3, 0.7); } return; }
+      if (heal("button")) { E.req.add(k); pump(); return; }
+      if (k === E.at && !E.busy) {
+        // already here: (re)open, and re-send the pod's place + the doors to every screen (a screen that missed a step catches up)
+        doors(true, k); resync(POD, "y"); resync(TURN, "ry"); sfx("ng_lift_chime.mp3", 0, STOPS[k] + 2, 3, 0.7);
+        return;
+      }
       E.req.add(k);
       const l = LAND[k]; if (!l.glow) { l.glow = el("m-group", {}, l.lg); const b = el("m-group", {}, l.glow); anim(b, "y", 0, 0.6, 500, { pingPong: true, easing: "easeInOutSine" }); }
       pump();
@@ -202,28 +256,30 @@
     function pump() {
       if (E.busy) return;
       E.req.delete(E.at);
-      if (!E.req.size) return;
+      if (!E.req.size) { if (!E.open) arrive(E.at); return; }
       const ks = Array.from(E.req); let ahead = ks.filter((k) => (k - E.at) * E.dir > 0);
       if (!ahead.length) { E.dir = -E.dir; ahead = ks.filter((k) => (k - E.at) * E.dir > 0); }
+      if (!ahead.length) return;
       const next = ahead.sort((a, b) => Math.abs(a - E.at) - Math.abs(b - E.at))[0];
-      const tok = ++E.tok; E.busy = true; E.deadline = now() + moveMs(E.at, next) + DWELL + 8000;
+      const tok = ++E.tok; E.busy = true; E.target = next;
+      const crosses = (Math.min(E.at, next) <= ROOTS && Math.max(E.at, next) >= ROOTS);
+      E.deadline = now() + (E.open ? 1100 : 0) + (crosses ? 2300 : 0) + moveMs(E.at, next) + DWELL + 5000;
       const go = () => {
         if (E.tok !== tok) return;
         const ms = moveMs(E.at, next), from = PODY(E.at), to = PODY(next);
-        const crosses = (Math.min(E.at, next) <= ROOTS && Math.max(E.at, next) >= ROOTS);
         if (crosses) lid(true);
         const startGo = () => {
           if (E.tok !== tok) return;
           glide(POD, "y", from, to, ms, "easeInOutSine");
           const r0 = 90 - EV.stops[E.at][2], r1 = 90 - EV.stops[next][2];
           let d = ((r1 - r0) % 360 + 540) % 360 - 180;
-          glide(TURN, "ry", r0, r0 + d, ms, "easeInOutSine");
+          glide(TURN, "ry", r0, r0 + d, ms, "easeInOutSine");                    // (only the visible shell turns)
           const h = loopSound("ng_lift_hum.mp3", 0, 1.5, 0, 0.5, 4000, hum);
           later(ms, () => {
             h.remove(); if (E.tok !== tok) return;
-            E.at = next; E.req.delete(next); const l = LAND[next]; if (l.glow) { l.glow.remove(); l.glow = null; }
+            E.at = next; E.req.delete(next); E.target = undefined;
             if (next !== ROOTS) lid(false);
-            doors(true, next); sfx("ng_lift_chime.mp3", 0, STOPS[next] + 2, 3, 0.7);
+            arrive(next);
             later(DWELL, () => { if (E.tok !== tok) return; E.busy = false; if (E.req.size) { doors(false, E.at); later(1100, pump); } });
           });
         };
@@ -231,7 +287,16 @@
       };
       if (E.open) { doors(false, E.at); later(1100, go); } else go();
     }
-    every(3000, () => { if (E.busy && now() > E.deadline) { E.tok++; E.busy = false; const y = PODY(E.at); glide(POD, "y", y, y, 1); doors(true, E.at); lid(E.at === ROOTS); hostMsg("ELEVATOR HEALED AT " + EV.stops[E.at][0].toUpperCase()); pump(); } });
+    // SELF-HEALING (Spire v33): every busy spell has a deadline; if a step was ever lost the pod snaps clean at the floor it was going to
+    function heal(why) {
+      if (!E.busy || now() < E.deadline) return false;
+      const k = E.target !== undefined ? E.target : E.at, y = PODY(k);
+      E.tok++; E.busy = false; E.at = k; E.target = undefined; E.heals++;
+      glide(POD, "y", y, y, 1); resync(POD, "y"); lid(k === ROOTS); arrive(k);
+      hostMsg("ELEVATOR HEALED AT " + EV.stops[k][0].toUpperCase() + " (" + why + ")");
+      return true;
+    }
+    every(3000, () => { if (heal("watchdog")) pump(); });
     lid(true); doors(true, E.at);
 
     // ==========================================================
@@ -239,10 +304,15 @@
     // ==========================================================
     const ARENA = el("m-group", { x: AC[0], z: AC[1] }, STAGE);
     const PADY = CF - A.pad_top * A.pad_s;
+    // v9: the four diagonal pads are the CREW PADS (each sits wholly in its crew's quarter) and glow in the crew's colour.
+    // Neighbouring pads overlap, so each sits at its own height (axis pads +0, crew pads +6 cm, the middle one +12 cm): no flicker.
     const PET = A.petals.map(([x, z, a]) => {
-      const g = el("m-group", { x: x - AC[0], y: PADY, z: z - AC[1], ry: a }, ARENA);
-      model("own_pad", S3(A.pad_s), g);
-      return { g, col: colModel("own_pad_col", S3(A.pad_s), g) };
+      const dx = x - AC[0], dz = z - AC[1], mid = Math.hypot(dx, dz) < 3, axis = !mid && (Math.abs(dx) < 3 || Math.abs(dz) < 3);
+      const crew = mid || axis ? null : CREWS.find((c) => Math.sign(dx) === CREW_SIDE[c][0] && Math.sign(dz) === CREW_SIDE[c][1]);
+      const y0 = PADY + (mid ? 0.12 : crew ? 0.06 : 0);
+      const g = el("m-group", { x: dx, y: y0, z: dz, ry: a }, ARENA);
+      model(crew ? "own_pad_" + crew : "own_pad", S3(A.pad_s), g);
+      return { g, y0, crew, col: colModel("own_pad_col", S3(A.pad_s), g) };
     });
     const PERCH_LO = CF - A.perch_top * A.perch_s - 9, PERCH_HI = CF + 1.2 - A.perch_top * A.perch_s;
     const PERCH = A.perches.map(([x, z], i) => {
@@ -288,7 +358,7 @@
     let floorDown = false;
     function floorDrop(down) {
       floorDown = down;
-      PET.forEach((pt, k) => later(k * 60, () => glide(pt.g, "y", down ? PADY : PADY - 16, down ? PADY - 16 : PADY, down ? 1100 : 2600, down ? "easeInQuad" : "easeInOutSine")));
+      PET.forEach((pt, k) => later(k * 60, () => glide(pt.g, "y", down ? pt.y0 : pt.y0 - 16, down ? pt.y0 - 16 : pt.y0, down ? 1100 : 2600, down ? "easeInQuad" : "easeInOutSine")));
       if (down) PET.forEach((pt) => pt.col.setAttribute("y", "-400"));
       else later(2700, () => { if (!floorDown) PET.forEach((pt) => pt.col.setAttribute("y", "0")); });
     }
@@ -297,7 +367,7 @@
       G.ph = "lobby"; G.n++; G.round = 0; G.elim = []; G.crews = {}; G.pts = {}; G.result = null;
       P.forEach((p) => { p.st = "none"; p.crew = null; p.pick = null; p.perch.clear(); mark(p, null); sign(p, null); });
       boardWord("wd_crews"); boardNum(null);
-      return "ROOST RUSH - CREWS OPEN: STAND IN YOUR CREW'S QUARTER OF THE LILY PADS (RED FRONT-LEFT, TEAL FRONT-RIGHT, MUSTARD BACK-LEFT, CREAM BACK-RIGHT). THEN start";
+      return "ROOST RUSH - CREWS OPEN: STAND ON A COLOURED LILY PAD IN THE CAVE TO JOIN THAT CREW (RED, TEAL, MUSTARD OR CREAM - OR ANYWHERE IN ITS QUARTER). THEN start";
     }
     function start() {
       if (G.ph !== "lobby") return G.ph === "idle" ? "OPEN THE CREWS FIRST (play) - OR rematch" : "ALREADY RUNNING";

@@ -9,7 +9,7 @@ import json, os, subprocess, gzip, shutil, sys
 ROOT = "/home/claude/ng/"; OUT = ROOT + "out2/"; TMP = ROOT + "tmp/p3/"; REPO = "/home/claude/repo/"
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT); os.makedirs(TMP, exist_ok=True)
 names = json.load(open(ROOT + "meshy/pack_list.json"))
-CHANGED = lambda n: n.startswith("own_") or n.endswith("_e") or n in ("own_trunk_col",)
+CHANGED = lambda n: n.startswith("own_") or n.endswith("_e") or n.endswith("_col")      # (v9: every collider rebuilt as a closed solid)
 tot = 0; fresh = []; kept = []
 from pygltflib import GLTF2, Material, PbrMetallicRoughness
 for n in names:
@@ -32,10 +32,10 @@ for n in names:
             for m in g.meshes:
                 for pr in m.primitives: pr.material = 0
             tt = TMP + n + suf + "_m.glb"; g.save_binary(tt)
-            with gzip.open(OUT + n + suf + ".glb.gz", "wb", compresslevel=9) as z: z.write(open(tt, "rb").read())
+            with gzip.GzipFile(OUT + n + suf + ".glb.gz", "wb", compresslevel=9, mtime=0) as z: z.write(open(tt, "rb").read())
             tot += os.path.getsize(OUT + n + suf + ".glb.gz")
         continue
-    with gzip.open(OUT + n + ".glb.gz", "wb", compresslevel=9) as z: z.write(open(t, "rb").read())
+    with gzip.GzipFile(OUT + n + ".glb.gz", "wb", compresslevel=9, mtime=0) as z: z.write(open(t, "rb").read())
     tot += os.path.getsize(OUT + n + ".glb.gz")
 for f in os.listdir(ROOT + "snd"): shutil.copy(ROOT + "snd/" + f, OUT + f); tot += os.path.getsize(OUT + f)
 new_mb = sum(os.path.getsize(OUT + f) for f in os.listdir(OUT) if any(f.startswith(n + ".") or f.startswith(n + "v.") for n in fresh)) / 1e6

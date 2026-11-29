@@ -1,7 +1,7 @@
 """Render a view of the build (Cycles, night lighting) straight from city.json (+ the arena / pod extras) - for checking pieces.
 usage: own_render.py out.png "cx,cy,cz" "lx,ly,lz" [lens=28] [radius=180] [samples=32] [res=1280x720] [names to skip, comma]
 (positions in MML space; only items within `radius` of the look point are loaded)"""
-import bpy, sys, json, math, os
+import math, bpy, sys, json, math, os
 import numpy as np
 from mathutils import Matrix, Vector
 a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -12,10 +12,19 @@ ROOT = "/home/claude/ng/"; V3 = ROOT + "meshy/v3/"
 C = json.load(open(os.environ.get("CITY", ROOT + "meshy/city.json")))
 items = [dict(f=it["f"], t=it["t"]) for it in C["items"]]
 A = C["arena"]
-for x, z, ang in A["petals"]: items.append(dict(f=os.environ.get("PADF", "glow_pad"), t=[[x, A["cf"] - A["pad_top"] * A["pad_s"], z, 0, ang, 0, A["pad_s"], A["pad_s"], A["pad_s"]]]))
+SIDE = {"red": (-1, 1), "teal": (1, 1), "mustard": (-1, -1), "cream": (1, -1)}
+for x, z, ang in A["petals"]:      # (v9: crew pads on the diagonals, each pad at its own height)
+    dx, dz = x - A["c"][0], z - A["c"][1]; mid = math.hypot(dx, dz) < 3; axis = not mid and (abs(dx) < 3 or abs(dz) < 3)
+    crew = None if mid or axis else [c for c, (sx, sz) in SIDE.items() if (dx > 0) == (sx > 0) and (dz > 0) == (sz > 0)][0]
+    y0 = A["cf"] - A["pad_top"] * A["pad_s"] + (0.12 if mid else 0.06 if crew else 0)
+    items.append(dict(f="own_pad_" + crew if crew else "own_pad", t=[[x, y0, z, 0, ang, 0, A["pad_s"], A["pad_s"], A["pad_s"]]]))
 E = C["elev"]
 items.append(dict(f="elevator_pod", t=[[0, C["decks"][2] - E["floor"], 0, 0, 90 - E["door_az"][3], 0, E["s"], E["s"], E["s"]]]))
 items += [dict(f=n, t=[[0, 0, 0, 0, 0, 0, 1, 1, 1]]) for n in os.environ.get("EXTRA", "").split(",") if n]
+items += [dict(f=n, t=[[0, 0, 0, 0, 0, 0, 1, 1, 1]]) for n in C.get("ramps", []) + ["own_trunk_back"]]      # v9 world-space pieces
+if os.path.exists("/home/claude/ng/meshy/moth_rides.json"):                                                      # v9 riding moths (at their start)
+    for R_, y_, per_, st_ in json.load(open("/home/claude/ng/meshy/moth_rides.json")):
+        ph = math.radians(st_); items.append(dict(f="glow_moth", t=[[-R_ * math.cos(ph), y_ + 0.2, R_ * math.sin(ph), 0, st_, 0, 5.5, 5.5, 5.5]]))
 
 def lvl(t):
     x, y, z, rx, ry, rz, sx, sy, sz = t

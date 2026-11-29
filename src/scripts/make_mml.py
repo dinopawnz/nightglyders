@@ -43,7 +43,7 @@ for it in C["items"]:
     if tag == "critter":
         t = it["t"][0]; CR.append([t[0], t[1], t[2], t[4], t[6], z]); continue
     col = it.get("col")
-    if not col and tag not in ("trunk", "doorframe") and os.path.exists(ROOT + "meshy/v3/" + f + "_col.glb"): col = f + "_col"
+    if not col and tag != "doorframe" and os.path.exists(ROOT + "meshy/v3/" + f + "_col.glb"): col = f + "_col"     # (v9: the trunk pieces too - their bark, made solid)
     S.append([fi(f), z, flat(it["t"]), fi(col) if col else -1])
 
 D = C["decks"]; EL = C["elev"]
@@ -67,14 +67,18 @@ import sys; sys.argv = ["x"]
 _c = {}; exec(open(ROOT + "scripts/city.py").read().split('if __name__')[0], _c)
 HOST_Y = round(_c["ground"](22, 318), 2)
 EDGE_Y = 0.0
-CO = [fi("own_trunk_col")]
-DATA = {"F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
+# v9: the trunk's solid = each Meshy bark piece's own solid (via S) + the dark-bark lining just inside the bark (stops you at any hole)
+S.append([fi("own_trunk_back"), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), -1])
+for rn in C.get("ramps", []): S.append([fi(rn), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), fi(rn + "_col")])     # v9 boarding ramps (world space)
+CO = [fi("own_trunk_back_col")]
+RIDE = json.load(open(ROOT + "meshy/moth_rides.json")) if os.path.exists(ROOT + "meshy/moth_rides.json") else []     # v9 rideable moths
+DATA = {"RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
         "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
 
 # ------------------------------------------------------------------ assemble the document from v1's core + the new world
 core = v1[v1.index('<m-group id="root"></m-group>'):v1.index("  function buildWorld() {")]
 tail = "})();\n</script>\n"
-core = core.replace('const VER = "?v=1";', 'const VER = "?v=8";')
+core = core.replace('const VER = "?v=1";', 'const VER = "?v=9";')
 core = core.replace("""  const PLAZA = 48;                    // the plaza (top of the hill) above the ground
   const SPOTS = { here: { x: 0, y: PLAZA, z: -146 }, show: { x: 0, y: PLAZA + 1, z: -340 } };""",
 """  const SPOTS = { here: { x: 0, y: EDGE_Y, z: -322 }, show: { x: 0, y: EDGE_Y, z: -1100 } };   // the island's front edge sits at the placement spot""")
@@ -93,13 +97,15 @@ core = core.replace('''  const colModel = (file, attrs, parent) => { const n = e
 '''  const colModel = (file, attrs, parent) => { const n = el("m-model", Object.assign({ src: url(SHOW_PADS ? file + "v" : file), collide: "true", "cast-shadows": "false" }, attrs || {}), parent); n._f = file; COLS.push(n); return n; };''')
 core = re.sub(r'    if \(cmd === "pads"\) \{.*?\n', '    if (cmd === "pads") { SHOW_PADS = !SHOW_PADS; COLS.forEach((n) => n.setAttribute("src", url(SHOW_PADS ? n._f + "v" : n._f))); hostMsg("COLLIDERS " + (SHOW_PADS ? "SHOWN (PINK)" : "HIDDEN")); return; }\n', core)
 assert 'visible: "false" }, attrs' not in core and 'n._f + "v"' in core
-assert "m-cube" not in core and "m-cylinder" not in core and "m-cube" not in world and "m-cylinder" not in world and "m-sphere" not in world
+# v9: primitives only as INVISIBLE solid boxes / click boxes (the Spire way) - two helpers in world2.js, nothing visible
+assert "m-cube" not in core and "m-cylinder" not in core and world.count('"m-cube"') == 2 and "m-cylinder" not in world and "m-sphere" not in world
+assert 'visible: "false" }, attrs' in world and 'opacity: 0, collide: "false"' in world
 
 HEAD = open(ROOT + "scripts/header2.txt").read()
 doc = HEAD + core + world + tail
 open(ROOT + "nightglyders2.html", "w").write(doc)
 extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
-         "hearth", "bark_critter", "pod_house", "elevator_pod_e", "elevator_pod_col", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "elevator_gate_col", "hearth_col", "bark_critter_col", "pod_house_col"]
+         "hearth", "bark_critter", "pod_house", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col", "pod_house_col"]
 words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream".split()] + ["wd_d%d" % d for d in range(10)]
 json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))
 print("doc", len(doc) // 1024, "KB; files", len(set(F + extra + words)), "; statics", len(S), "limbs", len(L), "pods", len(POD))

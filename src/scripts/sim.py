@@ -73,7 +73,15 @@ def chain(lv):
 def S3M(x, y, z, s, ry=0): return lvl_mat([x, y, z, 0, ry, 0, s, s, s])
 
 class Scene:
-    def __init__(s): s.V = []; s.F = []; s.tag = []; s.n = 0
+    """one=True (every collider scene, v9): like Otherside, a ray only stops on the FRONT of a triangle - a back face is passed
+    straight through.  v8's tester counted both sides, so it passed open / wrong-way sheets that you fell through in the game."""
+    def __init__(s, one=False): s.V = []; s.F = []; s.tag = []; s.n = 0; s.one = one
+    def add_box(s, M, w, h, d, tag):
+        x, y, z = w / 2, h / 2, d / 2
+        v = np.array([[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z], [-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z]])
+        f = np.array([[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [0, 4, 5], [0, 5, 1], [1, 5, 6], [1, 6, 2], [2, 6, 7], [2, 7, 3], [3, 7, 4], [3, 4, 0]])
+        w_ = (M[:3, :3] @ v.T).T + M[:3, 3]
+        s.V.append(w_); s.F.append(f + s.n); s.tag += [tag] * len(f); s.n += len(w_)
     def add(s, name, M, tag):
         v, f = mesh(name)
         w = (M[:3, :3] @ v.T).T + M[:3, 3]
@@ -88,12 +96,20 @@ class Scene:
     def ray(s, o, d, dist=1e4):
         loc, nrm, idx, dd = s.bvh.ray_cast(Vector(o), Vector(d), dist)
         if loc is None: return None
+        if s.one:
+            gone = 0.0
+            while loc is not None and np.dot(np.array(nrm), d) > 0:          # a back face: Otherside lets you through
+                gone += dd + 1e-4
+                if gone >= dist: return None
+                loc, nrm, idx, dd = s.bvh.ray_cast(loc + Vector(d) * 1e-4, Vector(d), dist - gone)
+            if loc is None: return None
+            dd += gone
         n = np.array(nrm)
         if np.dot(n, d) > 0: n = -n            # the face as seen from the ray's side
         return (np.array(loc), n, int(idx), float(dd))
 
 # ---------------------------------------------------------------- assemble the world exactly as the MML does
-VIS, COL = Scene(), Scene()
+VIS, COL = Scene(), Scene(one=True)
 E = D["E"]; A = D["A"]
 def add_both(fi_or_name, ci, M, tag):
     VIS.add(fi_or_name, M, tag)
@@ -109,22 +125,51 @@ for x, y, z, s, zn in D["H"]: add_both("hearth", "hearth_col", S3M(x, y, z, s), 
 for x, y, z, ry, s, zn in D["C"]: add_both("bark_critter", "bark_critter_col", lvl_mat([x, y, z, 0, ry, 0, s, s, s]), "bark_critter")
 # the arena (floor up), lit roosts down
 PADY = A["cf"] - A["pad_top"] * A["pad_s"]
-for x, z, a in A["petals"]: add_both("own_pad", "own_pad_col", lvl_mat([x, PADY, z, 0, a, 0, A["pad_s"], A["pad_s"], A["pad_s"]]), "arena_pad")
+SIDE = {"red": (-1, 1), "teal": (1, 1), "mustard": (-1, -1), "cream": (1, -1)}
+for x, z, a in A["petals"]:      # (v9: crew pads on the diagonals, each pad at its own height so overlaps don't flicker)
+    dx, dz = x - A["c"][0], z - A["c"][1]; mid = math.hypot(dx, dz) < 3; axis = not mid and (abs(dx) < 3 or abs(dz) < 3)
+    crew = None if mid or axis else [c for c, (sx, sz) in SIDE.items() if np.sign(dx) == sx and np.sign(dz) == sz][0]
+    y0 = PADY + (0.12 if mid else 0.06 if crew else 0)
+    add_both("own_pad_" + crew if crew else "own_pad", "own_pad_col", lvl_mat([x, y0, z, 0, a, 0, A["pad_s"], A["pad_s"], A["pad_s"]]), "arena_pad")
 # landing shields are in place (pod away), the lid is CLOSED (pod away from the Root Hall) unless a test moves the pod there
 SHIELD = {}
 for k, (name, y, az, gate, call, zn) in enumerate(E["stops"]):
     if gate:
         M = lvl_mat([0, y, 0, 0, 90 - az, 0, 1, 1, 1]) @ lvl_mat([0, gate[1], gate[0], -90, 0, 0, gate[2], gate[2], gate[2]])
-        SHIELD[k] = Scene(); SHIELD[k].add("own_pad_col", M, "shield")
+        SHIELD[k] = Scene(one=True); SHIELD[k].add("own_pad_col", M, "shield")
     VIS.add("seed_lantern", S3M(call[0], call[1], call[2], 2.0), "seed_lantern")
+# v9 GATE: every collider must be a CLOSED solid with every edge used once each way (else: you sink in / fall through in the game)
+def closed_ok(name):
+    v, f = mesh(name); P = np.round(v, 4); u, inv = np.unique(P, axis=0, return_inverse=True); G = inv.reshape(-1)[f]
+    D_ = {}
+    for a_, b_, c_ in G:
+        for x_, y_ in ((a_, b_), (b_, c_), (c_, a_)): D_[(x_, y_)] = D_.get((x_, y_), 0) + 1
+    return sum(1 for (x_, y_) in D_ if (y_, x_) not in D_)
+COLFILES = sorted(set([F[ci] for fi, z, lv, ci in D["S"] if ci >= 0] + [F[ci] for ci in D.get("CO", [])] + [F[l[3]] for l in D["L"]] +
+                      ["pod_house_col", "hearth_col", "bark_critter_col", "own_pad_col", "own_perch_col"]))
+# the Meshy bark's own solids are a SECOND layer (their source is too messy to close fully); the closed dark-bark lining just behind
+# them (own_trunk_back_col) is what stops you - so they are reported, not failed
+BACKED = {"trunk_base_e_col", "trunk_mid_e_col", "crown_fork_e_col"}
+OPEN_ = [(n, k) for n in COLFILES for k in [closed_ok(n)] if k]
+BADCOL = [b for b in OPEN_ if b[0] not in BACKED]
+print(("  PASS " if not BADCOL else "  FAIL ") + "every collider is a closed solid (%d files)%s" % (len(COLFILES), "" if not BADCOL else ": " + ", ".join("%s (%d open edges)" % b for b in BADCOL)))
+if [b for b in OPEN_ if b[0] in BACKED]: print("        (bark second layer, backed by the closed lining: " + ", ".join("%s %d open edges" % b for b in OPEN_ if b[0] in BACKED) + ")")
+res_gate = not BADCOL
 VIS.build(); COL.build()
 for k in SHIELD: SHIELD[k].build()
 # moving things get their own little scenes (pod at a stop, the lid)
 def pod_scene(k):
-    sc = Scene(); y = E["stops"][k][1] - E["floor"]; az = E["stops"][k][2]
-    sc.add("elevator_pod_col", lvl_mat([0, y, 0, 0, 90 - az, 0, E["s"], E["s"], E["s"]]), "pod")
+    """v9: the pod is the Spire-style boxes of world2.js: a 1.2 m floor of 8 boxes + 16 wall pieces; the 3 facing this stop's bridge are down"""
+    sc = Scene(one=True); y = E["stops"][k][1] - E["floor"]; az = E["stops"][k][2]; PR = E["s"] * 0.67; fl = E["floor"]
+    for j in range(8): sc.add_box(lvl_mat([0, y + fl - 0.6, 0, 0, j * 22.5, 0, 1, 1, 1]), 2 * PR, 1.2, 2 * PR * math.tan(math.pi / 16) + 0.04, "pod")
+    ch = 2 * (PR + 0.08) * math.tan(math.pi / 16) + 0.06
+    for j in range(16):
+        a = (j + 0.5) * 22.5
+        if abs(((a - az) % 360 + 540) % 360 - 180) < 34: continue
+        ar = math.radians(a); r = PR + 0.08
+        sc.add_box(lvl_mat([r * math.cos(ar), y + fl + 1.2, r * math.sin(ar), 0, 90 - a, 0, 1, 1, 1]), ch, 2.4, 0.16, "pod")
     return sc.build()
-LID = Scene(); LID.add("own_pad_col", S3M(0, E["lid"]["y"], 0, E["lid"]["s"]), "lid"); LID.build()
+LID = Scene(one=True); LID.add("own_pad_col", S3M(0, E["lid"]["y"], 0, E["lid"]["s"]), "lid"); LID.build()
 
 # ---------------------------------------------------------------- the character
 R_BODY, STEP, MAX_SLOPE = 0.4, 0.55, math.cos(math.radians(52))
@@ -182,7 +227,11 @@ class Bot:
                 s.falls.append((np.round(nxt, 1).tolist(), None if drop is None else round(drop, 1)))
                 s.log.append("FELL at %s (drop %s m)" % (np.round(nxt, 1), "no floor at all" if drop is None else round(drop, 1)))
                 s.ok = False; return False
-            if g[1][1] < MAX_SLOPE and g[0][1] > s.p[1] + 0.05 and not getattr(s, "strict", False):
+            # v9: like Otherside's character, a small bump (up to a step) is stepped over whatever its facet's angle; a climb is too steep
+            # only if it rises more than a step, or more steeply than 52 deg over the stride itself
+            rise = g[0][1] - s.p[1]
+            steep = rise > STEP or (g[1][1] < MAX_SLOPE and rise > 0.05 and rise / max(1e-6, np.linalg.norm((nxt - s.p)[[0, 2]])) > math.tan(math.radians(52)))
+            if steep and not getattr(s, "strict", False):
                 moved = False
                 for turn in (35, -35, 70, -70, 100, -100):
                     c, si = math.cos(math.radians(turn)), math.sin(math.radians(turn))
@@ -191,9 +240,17 @@ class Bot:
                     if g2 is not None and g2[1][1] >= MAX_SLOPE and abs(g2[0][1] - s.p[1]) < STEP:
                         s.p = g2[0] + [0, 0.02, 0]; moved = True; break
                 if moved: continue
-            if g[1][1] < MAX_SLOPE and g[0][1] > s.p[1] + 0.05:
+            if steep:
+                # v9: a knob in the way: a player just JUMPS over it onto walkable ground just beyond (jump ~1.6 m); counted in the report
+                hop = None
+                for ahead in (0.35, 0.7, 1.05, 1.4):
+                    g2 = ground(s.sc, s.p + d * ahead, 1.6, 2.0)
+                    if g2 is not None and g2[1][1] >= MAX_SLOPE and -0.5 < g2[0][1] - s.p[1] <= 1.4: hop = g2; break
+                if hop is not None:
+                    s.jumps = getattr(s, "jumps", 0) + 1; s.p = hop[0] + [0, 0.02, 0]; s.on = hop[4] if len(hop) > 4 else "?"; continue
+            if steep:
                 s.blocked += 1
-                if s.blocked > 40: s.log.append("TOO STEEP at %s (%s)" % (np.round(nxt, 1), g[4] if len(g) > 4 else "?")); s.ok = False; return False
+                if s.blocked > 40: s.log.append("TOO STEEP at %s (%s; rise %.2f m, slope %.0f deg)" % (np.round(nxt, 1), g[4] if len(g) > 4 else "?", rise, math.degrees(math.acos(max(-1.0, min(1.0, g[1][1])))))); s.ok = False; return False
                 continue
             s.p = g[0] + [0, 0.02, 0]; s.on = g[4] if len(g) > 4 else "?"
         s.log.append("GAVE UP walking to %s from %s" % (np.round(target, 1), np.round(s.p, 1))); s.ok = False; return False
@@ -216,7 +273,7 @@ class Bot:
         return h[4] if len(h) > 4 else "?"
 
 def report_bot(b):
-    print(("  PASS " if b.ok else "  FAIL ") + b.name + ("" if b.ok else ": " + " | ".join(b.log[-4:])))
+    print(("  PASS " if b.ok else "  FAIL ") + b.name + ("" if b.ok else ": " + " | ".join(b.log[-4:])) + (" (%d short hops up)" % b.jumps if getattr(b, "jumps", 0) else ""))
     return b.ok
 
 # ---------------------------------------------------------------- 1) FLOOR CHECK from above (every 3 m over the whole build)
@@ -332,10 +389,11 @@ def bots():
         b = Bot("glyde route %d: deck %d -> up the branch -> hop -> lily pad -> next branch -> deck %d" % (k + 1, k, k + 1), polar(az1, bark(az1, Dk[k]) + 3, Dk[k] + 2), [COL])
         P1 = np.array(r["P_up"]); hop = np.array(r["hop"])
         if not b.settle(): res.append(report_bot(b)); continue
-        b.strict = True
-        b.walk_to(polar(az1, bark(az1, Dk[k] + 2) + 0.5, Dk[k]), tol=1.0)     # to where the branch leaves the bark
-        for q in r["path_up"][4:]:                      # follow the branch's middle line out to the hop
+        # v9: step onto the branch's BACK where it meets the deck (the walking line), the way a player does - then follow it strictly
+        for i_, q in enumerate(r["path_up"][4:]):         # follow the branch's walking line out to the hop
+            b.strict = i_ >= 6
             if not b.walk_to(np.array(q), tol=1.2): break
+        b.strict = True
         if b.ok:
             pad = np.array([(r["hop"][0] + r["hop_dn"][0]) / 2, (r["hop_top"] + r["dn_top"]) / 2, (r["hop"][2] + r["hop_dn"][2]) / 2])
             tgt2 = np.array([r["hop_dn"][0], r["dn_top"], r["hop_dn"][2]])
@@ -386,8 +444,9 @@ def bots():
             if str(bb.on) == me and abs(bb.p[1] - q[1]) <= 1.5:
                 if first is None and out_of_bark: first = qi
                 continue
-            if bb.on == "trunk_col" and not out_of_bark: continue
-            if first is None and (bb.on in ("trunk_col", "own_hollow") or str(bb.on).startswith(("own_deck", "own_tunnel"))): continue     # still inside the bark / under the deck
+            TRUNK_ = ("trunk_col", "trunk_base_e", "trunk_mid_e", "crown_fork_e", "own_trunk_back")      # (v9: the trunk's own pieces)
+            if str(bb.on).startswith(TRUNK_) and not out_of_bark: continue
+            if first is None and (str(bb.on).startswith(TRUNK_) or bb.on == "own_hollow" or str(bb.on).startswith(("own_deck", "own_tunnel"))): continue     # still inside the bark / under the deck
             if bb.on in LEAF and -0.5 < bb.p[1] - q[1] < 4.0: leafy += 1; continue
             ok = False; why = "drop at %s landed on %s at y %.1f (branch top ~%.1f)" % (np.round(q, 1), bb.on, bb.p[1], q[1]); break
         if ok and first is None: ok = False; why = "never lands on the branch"
@@ -413,7 +472,7 @@ def bots():
     res.append(not bad)
     # h) ROOST RUSH: perches risen to the top, jump from a pad onto each perch and stand there
     PERCH_HI = A["cf"] + 1.2 - A["perch_top"] * A["perch_s"]
-    PS = Scene()
+    PS = Scene(one=True)
     for i, (x, z) in enumerate(A["perches"]): PS.add("own_perch_col", lvl_mat([x, PERCH_HI, z, 0, i * 47, 0, A["perch_s"], A["perch_s"], A["perch_s"]]), "perch")
     PS.build(); okp = 0
     for i, (x, z) in enumerate(A["perches"]):

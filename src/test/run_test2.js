@@ -26,7 +26,9 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   cmd("build");
   check(/BUILT/.test(lastAck()), "build: " + lastAck());
   const tags = new Set(all("*").map((n) => n.tagName.toLowerCase()));
-  check(!["m-cube", "m-cylinder", "m-sphere", "m-plane", "m-label"].some((t) => tags.has(t)), "no primitives or text labels: " + Array.from(tags).filter((t) => t.startsWith("m-")).join(","));
+  // v9: invisible boxes are allowed (solid floors/walls of the pod, click boxes) - nothing you can SEE is a primitive
+  const seenCube = all("m-cube").filter((c) => c.getAttribute("visible") !== "false" && c.getAttribute("opacity") !== "0");
+  check(!["m-cylinder", "m-sphere", "m-plane", "m-label"].some((t) => tags.has(t)) && !seenCube.length, "no visible primitives or text labels (" + all("m-cube").length + " invisible boxes)");
   const models = all("m-model"), srcs = new Set(models.map((m) => m.getAttribute("src").replace(/^.*\/|\.glb\.gz.*$|\?.*$/g, "")));
   console.log("  elements:", doc.querySelectorAll("*").length, " models:", models.length, " unique model files:", srcs.size,
     " colliders:", all("[collide=true]").length, " anims:", all("m-attr-anim").length, " audio:", all("m-audio").length);
@@ -60,7 +62,7 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   console.log("  call lanterns:", lanterns.length);
   const gates = all("m-model[collide=true]").filter((m) => srcIs(m, "own_pad_col") && m.getAttribute("rx") === "-90");
   check(gates.length === 2, "landing shields: " + gates.length + " at y " + gates.map((g) => g.getAttribute("y")).join(","));
-  const vil = lanterns.find((m) => +m.parentNode.getAttribute("y") > 150); ev(vil, "click", { connectionId: 2 });
+  const vil = lanterns.find((m) => +m.parentNode.getAttribute("y") > 150); ev(vil.parentNode.querySelector("m-cube"), "click", { connectionId: 2 });
   await sleep(1300);
   let a = Array.from(pod.children).find((c) => c.tagName.toLowerCase() === "m-attr-anim" && c.getAttribute("attr") === "y");
   check(a && Math.abs(+a.getAttribute("end") - (159.52 - 1.13)) < 0.2, "pod rides to the village: " + (a && a.getAttribute("start") + " -> " + a.getAttribute("end")));
@@ -69,7 +71,7 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   // ride down to the cave from the panel inside the pod (click the word)
   const word = all("m-model").find((m) => srcIs(m, "wd_cave") && m.parentNode.parentNode === pod.firstElementChild);
   check(!!word, "panel word inside the pod");
-  ev(word, "click", { connectionId: 2 }); await sleep(7000);
+  ev(word.nextElementSibling, "click", { connectionId: 2 }); await sleep(7000);
   a = Array.from(pod.children).filter((c) => c.tagName.toLowerCase() === "m-attr-anim" && c.getAttribute("attr") === "y").slice(-1)[0];
   check(a && +a.getAttribute("end") < -80, "pod rides to the cave: -> " + (a && a.getAttribute("end")));
   // ---- zones: player 4 inside the trunk, 5 in the cave, 6 on the island

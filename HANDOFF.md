@@ -1,6 +1,6 @@
 # NightGlyders Hometree: handoff for the next AI
 
-Last updated: 2026-11-29 (afternoon). Current build: **v8** (`?v=8`): our own floors and walls are in, tested and shipped (section 9).
+Last updated: 2026-11-29 (evening). Current build: **v9** (`?v=9`). v9 = the user's first in-game test of v8 fixed (section 7c - READ IT FIRST).
 
 ## 1. What this is
 
@@ -275,6 +275,51 @@ The Meshy trunk visuals are cleaned copies (`trunk_base_e`, `trunk_mid_e`, `crow
 Walls: 91 walk-throughs (none on our walls; trunk exterior knobs, lodge, branches). Z-fighting: 1 (inside one Meshy branch). Packed total 111 MB (was 125);
 players download 34 MB of new files. Old Meshy floor/wall files (deck_crescent, lily_floor, cave_wall, ng_island_*, glow_pad, roost_perch, vine_bridge, *_d)
 are still in the repo so v7 keeps working; v8 does not load them.
+
+## 7c. v9 - what the user found in Otherside, and what it taught us (READ FIRST)
+
+**The big lesson: Otherside only stops you on the FRONT of a collider triangle, and an open (paper-thin) sheet lets you sink in and
+drop through when you land.** v8's floors/walls were open sheets with mixed facing: you fell through the island, got stuck in the
+tunnel floors, ended up INSIDE branches and met invisible walls. v8's bot tester counted BOTH sides of every triangle, so it passed
+all of that.  Everything that worked in game (lily pads, perches, hull props) was a CLOSED solid.
+
+**Rules now (enforced by sim.py):**
+- every collider is a CLOSED, outward-facing solid (sim.py fails any that isn't; the 3 Meshy bark solids are reported only -
+  their source is too messy to close fully, and the closed dark-bark lining `own_trunk_back` behind them is the real stop);
+- sim.py's collider scenes are ONE-SIDED (a back face is passed straight through), like the game;
+- colliders are made FROM WHAT YOU SEE: `scripts/own_solid.py` (visual -> simplified -> each part one facing -> open sheets get
+  real thickness pushed back from the player side, never more than 45 % to the model's own opposite side -> closed + checked).
+  Options: `--voxel` (Meshy models: a watertight voxel skin first), `--hf` heightfield blocks (hearth bowl, hammock),
+  `--cut` (drop the hearth's flames so you can jump into the bowl), `--hf-split` (cot posts solid to the floor).
+  DO NOT skip glow materials: our glow inlays are cut INTO the floors (skipping them punched holes).
+- `scripts/own_cols.sh` rebuilds every collider - run it LAST (own_small / own_deck / own_tunnel ... still write old open-sheet _col).
+- `scripts/own_rays.py vis col` = player-side ray test of one collider vs its visual; `tmp/holemap.py`-style checks for floors.
+
+**Branches:** the old proxies.json "limb" rows were the MIDDLE of the branch's width, but this Meshy branch is lopsided (its crest
+wanders up to 13 m sideways and grows a 7 m lobe) - the routes ran along the flank.  `scripts/own_crest.py` traces the real
+walking line along the crest (dynamic programming over the top surface of limb_long_col) -> proxies "limb" (old rows kept as
+"limb_v8").  city.py re-solved the routes; `meshy/route_tune.json` (+ `own_fit_route.py`) tunes the start direction / spacings
+so the decks, doorways and crown notch stay EXACTLY where the trunk is cut (202.86 / 325.26 / 29.47 deg - the raw trunk files
+needed to recut doorways are gone).  The crown-gate branch's solid is the limb solid cut by limb_cut's plane (`own_cutcol.py`;
+limb_cut's own loader skips the file transform and reads a length of 0 - use 1.9048).  Routes 2 and 3 need 3 short hops each
+over bark knobs (the bots report them).
+
+**Other v9 changes:**
+- Trunk holes: `own_backing.py` = a solid dark-bark lining 1 m inside the shallowest bark (openings at the 3 doors).
+- Elevator = the Spire lift, ported: invisible 1.2 m box floor + 16 wall pieces in the pod group that only moves up/down (only the
+  visible shell turns); the 3 wall pieces facing a floor's bridge drop when the doors open; invisible click boxes over the floor
+  names and the call lanterns; Spire's request / pump / self-heal / resync.  (world2.js has two helpers, `pad` and `hitBox` -
+  invisible m-cubes, the only primitives; make_mml asserts nothing visible is a primitive.)
+- Branch sound: ONE ring when a dark branch lights, never again while lit, max one per player every 4 s.
+- Roost Rush: the 4 diagonal lily pads are CREW PADS in crew colours (own_pad_red/teal/mustard/cream, own glow textures); pads sit
+  at staggered heights (0 / +6 / +12 cm) so overlaps don't flicker.  Gate tunnel floor 5 cm over the Root Hall floor.
+- Riding moths: `own_mothpaths.py` -> meshy/moth_rides.json: 5 circles (2 moths each) that stay >= 1.2 m clear of every solid and
+  pass within jumping reach of 5 bare branch tips; motion = x and z sine swings (an exact circle, nothing spins), flat invisible
+  6 x 6 m back; only the visible moth turns/flaps.
+- gzip with mtime=0 (unchanged files stay byte-identical).
+
+**Last full run (v9, one-sided):** 15/15 bots, 24/24 branches, 12/12 perches; every collider closed; floor sinks 566 (553 on the soft
+leaf tops, none on our floors); walk-throughs 39; flicker 1.  Pack 118 MB, 42 MB new to download.
 
 ## 8. Known issues and loose ends
 

@@ -84,13 +84,14 @@ def pod_floor():
     write_visual("own_pod_floor", vis); print("own_pod_floor", vis.count(), "tris")
 
 # ------------------------------------------------------------------ LILY PAD (glow_pad frame): flat top at 0.77, scalloped rim, a short stem
-def pad(lit=False):
+def pad(lit=False, crew=None):
     vis = Geo(); sol = Geo(); TOP = 0.77; NS = 9                  # 9 scallops round the rim
     A3 = np.linspace(0, 360, 145)
     def rim_r(a): return 0.925 + 0.03 * math.cos(math.radians(a) * NS)
     # the top: concentric rings, flat; a glowing vein ring + radial veins are separate strips (no overlap: cut into rings)
     rings = [0.0, 0.16, 0.2, 0.62, 0.66, 1.0]
-    mats = ["moss", "glow_cyan", "moss", "glow_cyan", "moss"]
+    gl = "glow_" + crew if crew else "glow_cyan"            # v9: crew pads glow in the crew's colour
+    mats = ["moss", gl, "moss", gl, "moss"]
     for k in range(len(rings) - 1):
         f0, f1 = rings[k], rings[k + 1]
         n = 2 if mats[k].startswith("glow") else 4
@@ -112,10 +113,10 @@ def pad(lit=False):
     # the solid: the flat top disk (the walking surface, exactly) + the rim, as a closed slab down to 0.61
     ring = np.array([polar(a, rim_r(a), TOP) for a in A3[:-1]])
     cm = ColMesh(); slab(cm, ring, TOP - 0.61)
-    name = "own_pad_lit" if lit else "own_pad"
+    name = "own_pad_" + crew if crew else "own_pad_lit" if lit else "own_pad"
     mats_ = lit_variant(MATS) if lit else MATS
     write_visual(name, vis, mats_)
-    if not lit:
+    if not lit and not crew:
         V, F = cm.arrays(); write_col("own_pad", V, F)
     print(name, vis.count(), "tris")
 
@@ -158,3 +159,4 @@ if __name__ == "__main__":
         bridge("own_bridge%d" % k, polar(A, POD_S * 0.67 + 0.02, y), polar(A, r1, y))
     bridge("own_bridge_ramp", [70.0, -110.0 + 0.04, -20.0], [17.7, -85.0, 37.3], hw=2.2, posts_every=7.0, open_ends=4.0)
     pod_floor(); pad(); pad(True); perch(); perch(True)
+    for crew in ("red", "teal", "mustard", "cream"): pad(crew=crew)
