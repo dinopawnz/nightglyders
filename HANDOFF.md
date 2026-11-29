@@ -260,32 +260,96 @@ It rebuilds the visible and solid scenes from the page's data and runs these che
   - The host types "<PIN> <cmd>" into m-prompt `ng-host`.
   - Commands: play/start/stop/end/again/rematch/teams/rounds/music/show/lite/refresh/lift/pads.
 
-## 9. NEXT TASK: replace all floors and walls with our own models
+## 9. NEXT TASK: replace all floors and walls with our own models (planned, not started)
 
 **The user's words:** "change all our floors on this build and all our walls so they aren't meshy models but our own models that look and feel better… we should be using [Meshy] strictly as decoration and hero pieces."
 
-**What counts as a floor or wall today (Meshy visuals over invisible solid shapes):**
-- the island ground (`ng_island_out` / `ng_island_in`, from Meshy `forest_floor`);
-- the decks (`deck_crescent`);
-- the rope bridges (`vine_bridge`);
-- the lily pads (`glow_pad`);
-- the Roost Rush perches and pads;
-- the cave floor (`lily_floor`), cave walls (`cave_wall`) and mushrooms (`giant_shroom`);
-- the crown bowl floor and the hollow trunk's inner walls (part of the Meshy trunk models);
-- the doorway tunnels;
-- the elevator floor;
-- the Root Hall floor.
+**The user's choice (2026-11-29): floors + walls only.**
+- **Replace with our own models:** the island ground, decks, bridges, lily pads, perches, the cave floor and walls, the inside of the trunk, the doorway tunnels, the elevator floor and the Root Hall floor.
+- **Keep Meshy for:** the outside of the trunk, the crown, the branches, the leaves, the pods and all props.
 
-**Suggested approach (like the Spire):**
-1. Generate our own clean meshes procedurally in Python/Blender. The visual and the solid shape should be the **same** geometry (or the visual = solid + small trim), so what you see is exactly what you stand on.
-   - Flat plank or stone decks with glowing inlay edges.
-   - Smooth bark-wood railings.
-   - Proper interior trunk walls: a clean cylinder-ish hollow with a bark texture.
-   - Clean tunnel arches.
-   - Flat island ground with a soft moss texture and a sculpted rim.
-   - Clean lily pads.
-   - Cave floor and walls.
-2. Use world-scale UVs (no stretching) and the existing tiling textures in `tex/` (bark, moss, rock, rings, glow colours). Match the palette: deep navy and purple wood, cyan and violet glow lines.
-3. Keep Meshy for the hero and decoration pieces: the trunk exterior, crown, branches, leaves, pods, lodge, hearth, beds, lanterns, critters, moths and flora.
-4. Re-run `sim.py` and get all bots passing again. Render previews and compare before sending.
-5. The user was asked (2026-11-29) whether the trunk exterior and branches should also be replaced. Check their answer in the chat.
+### Ground rules for every new piece
+1. **What you see is what you stand on.** Build each piece as one clean mesh, and make its solid shape from the same geometry: either the visual itself, or a simplified copy within ±5 cm.
+   - This removes the Meshy-visual-over-invisible-shape mismatch, which is the cause of most sink, bump and walk-through reports.
+   - Colliders still follow the Otherside rule: a see-through material, never `visible="false"`.
+2. **Hand-made in Python/Blender (`bpy`/`bmesh`), procedural and repeatable.** Add one script per piece family, e.g. `scripts/own_floors.py`, writing `meshy/v3/own_*.glb` plus `own_*_col.glb`.
+3. **No stretching.** UVs at world scale (1 UV unit = a fixed number of metres), with planar UVs on tops and edge/strip UVs on sides and rims. Use bevelled edges (2–3 segments) and smooth normals on curves, flat normals on flat tops.
+4. **Look.** Use the textures in `tex/`, with normal maps for relief:
+
+   | Texture | Where it goes |
+   |---|---|
+   | `ng_bark_*` | Wood and bark |
+   | `ng_rings_*` | Wood planks and end grain |
+   | `ng_moss_*` | Ground |
+   | `ng_rock_*` | Cave and stone |
+   | `ng_glow_cyan`, `ng_glow_violet`, `ng_glow_gold` | Inlays and trims |
+
+   - **Colours:** deep navy and purple wood, with thin cyan or violet glowing inlay lines (emissive strips as separate small meshes or an emissive map). This matches the Meshy hero pieces.
+   - Keep the polygon counts modest: a deck about 3–6k triangles, the island about 30–60k.
+5. **Keep every number the layout uses** (deck heights, radii, door positions, pad tops, perch heights). Then `city.py`, `trunk_proxy.py`, `sim.py` and `world2.js` keep working with only name swaps.
+
+### Pieces to build (in this order)
+1. **Decks** (`own_deck`). Replaces `deck_crescent`.
+   - Shape: a crescent plank floor hugging the trunk.
+     - Same footprint as today: inner edge buried 14 m into the bark, outer edge about 108 m from the centre; deck 1 at 79.8 / about 203°, deck 2 at 159.5 / about 325°.
+     - Radial planks with small gaps (visual only; the top stays flat).
+   - Edges: a bark-wood rim beam, and waist-high railings with posts every 4 m.
+     - Leave gaps in the railing where the route branches leave (about ±59° from the deck's centre) and where the bridge and doorway meet.
+   - Underside: a few support struts going back into the trunk.
+   - Glow: a cyan inlay along the outer rim.
+   - Solid shape: the same floor plus the rails.
+   - Check the beds, hearths, hall and critters that sit on the decks (`city.py` places them relative to `DECK_AZ`).
+2. **Doorway tunnels** (`own_tunnel`). Clean arched bark tunnels through the trunk at each deck door, the front gate (77.5°, 9 m half-width, 18 m tall) and the crown gate notch.
+   - Use the same width and height as the tunnel boxes in `trunk_proxy.py` (half-width 5, height 12 for deck doors).
+   - Add a carved arch frame at both ends that covers the cut edge of the Meshy trunk.
+   - The tunnel visual replaces the cut faces; the `doorframe` root_arch can go.
+   - Solid shape: the tunnel's own walls, floor and ceiling. Replace the boxes and the refill wedges in `trunk_proxy.py`.
+3. **Inside of the trunk** (`own_hollow`). A smooth hollow wall following `trunk_profile.json` "inner", from the Root Hall up to the crown floor. Use the 96 sectors, but smoothed and rendered as a proper surface with bark texture and glow vines.
+   - Make the Meshy trunk's own inner surface invisible behind it, or push our wall slightly inward so it always wins.
+   - Solid shape: the same surface, replacing the inner shell in `trunk_col`.
+   - Add the Root Hall floor (a flat round plank or stone floor at y 0.4) and the **crown bowl floor**: a flat round floor at 239.3, radius 60.5, with a stone or plank pattern and a glowing ring.
+4. **Rope bridges** (`own_bridge`). Planks on two rope or vine rails with posts, from the elevator pod's floor edge (r = POD_S·0.67) into the doorway tunnel.
+   - Lengths come from `city.py` `bridge()`.
+   - Solid shape: the planks plus waist-high rails.
+5. **Elevator floor and Root Hall floor.** Clean disks with an inlay ring, at the existing heights.
+   - Keep the Meshy `elevator_pod` as the visual shell, but give it our floor.
+   - The elevator floor disk must keep radius 0.67·POD_S (no gap to the bridge).
+6. **Lily pads and Roost Rush pads/perches.**
+   - **Lily pads** (`own_pad`): a flat-topped glowing disk with a scalloped rim and a short stem. The top is exactly the walking surface. Same top height and radius rules as `glow_pad` scale 4.5 (radius about 4.1 m).
+   - **Perch tops** (`own_perch_top`): flat-topped. Keep the Meshy mushroom stalk underneath as decoration if wanted, but the cap the player stands on is ours.
+   - Both need `_lit` glowing versions for the touch lighting in `world2.js`. Swap visibility (hide base, show lit); don't overlap the two.
+7. **Island ground** (`own_island`). Replaces `ng_island_out` / `ng_island_in` and Meshy `forest_floor`.
+   - Shape: a flat walkable top at y = 0 with the same outline as `island_flatcol.py`.
+   - Rim: a sculpted rocky rim and cliff going down to the underside.
+     - Generated: noise-displaced rock strata with a rock texture.
+     - A solid cliff, so falling off the edge slides down the rock instead of into nothing.
+   - Shaft hole: the hole at the centre (radius 3.6) for the elevator.
+   - Top surface: moss with gentle colour variation and glow-moss patches (emissive decals or a vertex-colour mask), all strictly flat.
+   - Solid shape: the same top surface plus the rim and cliff.
+8. **Cave floor and walls** (`own_cave_floor`, `own_cave_wall`). Replaces `lily_floor` (floor at -110, scale 95) and `cave_wall`.
+   - Floor: a flat stone or root floor.
+   - Wall: a smooth dome or cylinder rock wall with strata and glow crystals or veins.
+   - Ramp: keep the ramp to the arena (CF -85, centre (0, 55)).
+   - Keep the `giant_shroom` caps as decoration only, or give them our own flat caps if they are walked on.
+
+### Code changes
+- **`city.py`:** put the new names in place of `deck_crescent`, `vine_bridge`, `glow_pad`, `lily_floor`, `cave_wall` and the island pieces. Remove `doorframe` root arches. Add tunnel and floor placements.
+- **`trunk_proxy.py`:** use the new tunnel and hollow meshes instead of the boxes and wedges. Keep the outer bark shell (the Meshy trunk exterior stays).
+- **`make_mml.py`:** add the new names to the pack list and the `_col` auto-pickup. Bump `VER`.
+- **`world2.js`:** pad and perch lighting names.
+- **`sim.py`:** no logic change. The tags change, so update the expected tag names in the bots (`deck_crescent`, `glow_pad`, etc.).
+- **`test/run_test2.js`:** update the model-name checks.
+- **`island_build.py`, `island_post.py`, `island_cols.py`, `hgrid.py`:** replaced by the new island script. `hgrid.json` must be regenerated from the new island (it is used for placing flora, lanterns and critters on the ground).
+
+### Testing and finishing
+1. Run `sim.py` in full until all 15 bots pass. Targets:
+   - floor sink spots on the new floors: 0;
+   - walk-throughs on the new walls: 0;
+   - z-fighting: 0 where our floors meet Meshy pieces. Raise ours 2–3 cm, or sink the Meshy part.
+2. Render: the hero view, a deck close-up, a doorway close-up, the crown floor, the island edge and the cave. Look closely for seams, stretching and bits poking through.
+3. Pack (`pack2.py`). Check the total size (it is 125 MB now; the new floors should *reduce* it, since they use small tiling textures).
+4. Run the page test, push to GitHub, and send the user `nightglyders.html` plus previews, with a plain explanation of what changed.
+
+### Rough effort
+- About 1 day of agent work.
+- Biggest risk: the island and cave (organic shapes) and getting the hollow wall to look good next to the Meshy exterior. Do the decks and tunnels first, since they are the most visible improvement.
