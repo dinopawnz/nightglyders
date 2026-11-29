@@ -1,0 +1,678 @@
+<!--
+  ==============================================================================================================================
+  NIGHTGLYDERS - THE GLYDERHEART TREE + THE HOLLOW (Roost Rush)   v1   -  Otherside MML
+  ==============================================================================================================================
+  A colossal glowing tree on a rocky hill under its own night sky. Every model is a GLB (no visible primitives - the only
+  primitives are INVISIBLE colliders / click targets, as in Deep Freeze + the Spire; SHOW_PADS = true shows them in pink).
+  Models + sounds load from BASE (meshopt + gzip .glb.gz; bump VER after re-uploading anything).
+
+  PLACEMENT: place the document where the hill's FRONT EDGE should be (the cave mouth faces you). Everything is built in
+  "tree space": origin = the centre of the trunk on the PLAZA (the top of the hill), 48 m above the ground; forward = -z.
+    * THE HILL      a rocky hill 260 m across, colossal roots of the tree pouring over its cliffs. THE GREAT ROOT (a giant root
+                    winding round the hill) is the walk up from the ground to the plaza.
+    * THE PLAZA     glowing pools, mushrooms, lilies, fireflies. The main gate (front) opens into the trunk.
+    * THE TRUNK     hollow. Floors inside: ROOT HALL (plaza level), MOON NURSERY (40 m - click the moon eggs), LANTERN GALLERY
+                    (76 m - frames ready for NightGlyder art), ROOST HALL (112 m), THE CROWN (168 m - ring the four moon bells).
+    * THE ELEVATOR  a glowing seed pod up the middle of the trunk: The Hollow (cave) - Root Hall - Nursery - Gallery - Roost - Crown.
+                    Call it from the glowing seed on the root post beside each floor's gate; pick a floor on the pod's panel.
+    * THE GLYDE ROUTE  13 branches spiral round the trunk. Land on one and it LIGHTS UP (its veins + pods glow, spores burst) and
+                    plays the next note of a scale - climbing plays a melody. Glide/jump the short gaps; four BLOSSOM LIFTS (giant
+                    flowers in columns of swirling light) carry you up a tier: plaza -> Nursery balcony -> Gallery balcony -> THE
+                    ROOST (the treehouse deck round the trunk at 112 m: mushroom huts, fire pits, hammocks) -> the last branch
+                    ends on the Crown. Big glowing shelf mushrooms on the bark are secret steps.
+    * THE CROWN     ring a moon bell: the whole tree sings - every branch lights from the top down. 11 glide rings spiral down.
+    * THE HOLLOW    the glowworm cave inside the hill (walk in through the cave mouth, or take the pod down). ROOST RUSH is here.
+
+  ROOST RUSH (the cave game): crews stand on the arena (the moss floor over the glowing lake). While the music plays, glyde
+  around. When it stops, a few LIT mushroom roosts rise out of the lake - get on one before the floor DROPS into the lake.
+  Anyone not on a lit roost falls in (out; walk up the root stairs in the moat to the terrace). Fewer roosts every round.
+  The last crew with anyone standing wins (or the crew with the most standing after MAX_ROUNDS).
+
+  TEAMS - WHEN COMBINING WITH THE EVENT (same hook as Deep Freeze):
+    "play" opens crew picking by quadrant of the arena (RED front-left, TEAL front-right, MUSTARD back-left, CREAM back-right;
+    front = the cave mouth side). That is only a stand-in. To use the event's own teams, fill G.rematch = { connectionId: crew }
+    (crew = red|teal|mustard|cream) and send "start" - go() uses G.rematch instead of the quadrant pick. "rematch" = same crews again.
+
+  HOST: <HOST_CODE> <command> typed into the placer seed (before build), the host mushroom by the cave mouth, or the hidden
+  m-prompt id "ng-host"; board group id "ng-remote" carries data-ack / data-game / data-players / data-out (same protocol as
+  the Deep Freeze / Gravity Well remotes).
+    build | unbuild | play | start | stop | end | again | rematch | rounds <n> | music on|off|up|down | lite [on|off] |
+    show (the tree sings) | refresh | yard here|show | remote | pads (show colliders)
+  Messages OUT (data-out): {type:"result", game:"roostrush", rank:[crew...], crews:{...}}
+-->
+<m-group id="root"></m-group>
+
+<script>
+(function () {
+  "use strict";
+  // ---- hosting ------------------------------------------------------------
+  const BASE = "https://raw.githubusercontent.com/dinopawnz/nightglyders/main/";
+  const PACKED = true;                 // models are meshopt + gzip (.glb.gz). false = plain .glb
+  const VER = "?v=1";                  // bump after re-uploading so Otherside fetches fresh copies
+  const HOST_CODE = "4593";            // G-L-Y-D on a phone keypad
+  const AUTO_BUILD_MS = 0;             // e.g. 60000 = build by itself a minute after loading
+  let SHOW_PADS = false;               // true = see every invisible collider / pad in pink
+  // ---- where it goes (relative to the placement spot) ----------------------
+  const PLAZA = 48;                    // the plaza (top of the hill) above the ground
+  const SPOTS = { here: { x: 0, y: PLAZA, z: -146 }, show: { x: 0, y: PLAZA + 1, z: -340 } };
+  let YARD_SPOT = "here";
+  // ---- Roost Rush ----------------------------------------------------------
+  let MAX_ROUNDS = 10;
+  const GLYDE_MS = [11000, 19000], FIND_MS = [5200, 3200], EXIT_MS = 9000, CAP = 4;
+  const CREWS = ["red", "teal", "mustard", "cream"];
+  const CREW_SIDE = { red: [-1, 1], teal: [1, 1], mustard: [-1, -1], cream: [1, -1] };
+  const MUSIC_MS = 34286, AMB_MS = 23000;
+  const PARK = -900;
+  const D = /*DATA*/null;
+
+  const rootGroup = document.getElementById("root");
+  let ROOT = rootGroup;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  function el(tag, attrs, parent) {
+    const n = document.createElement(tag);
+    for (const k in attrs) n.setAttribute(k, typeof attrs[k] === "number" ? String(r3(attrs[k])) : String(attrs[k]));
+    (parent || ROOT).appendChild(n);
+    return n;
+  }
+  const url = (f) => BASE + f + (f.endsWith(".mp3") ? "" : PACKED ? ".glb.gz" : ".glb") + VER;
+  const model = (file, attrs, parent) => el("m-model", Object.assign({ src: url(file), collide: "false", "cast-shadows": "false" }, attrs || {}), parent);
+  const LOOK = () => (SHOW_PADS ? { color: "#ff00ff", opacity: 0.35 } : { color: "#000000", visible: "false" });
+  const COLS = [];                     // every invisible collider (so "pads" can show them)
+  const solid = (tag, attrs, parent) => { const n = el(tag, Object.assign({ collide: "true", "cast-shadows": "false" }, LOOK(), attrs), parent); COLS.push(n); return n; };
+  const colModel = (file, attrs, parent) => { const n = el("m-model", Object.assign({ src: url(file), collide: "true", "cast-shadows": "false" }, SHOW_PADS ? {} : { visible: "false" }, attrs || {}), parent); COLS.push(n); return n; };
+  const HIT = { color: "#ffffff", opacity: 0, collide: "false", "cast-shadows": "false" };
+  const hitBox = (attrs, parent) => el("m-cube", Object.assign({}, HIT, attrs), parent);
+  function anim(target, attr, a, b, ms, opts) {
+    const o = opts || {};
+    const x = { attr, start: a, end: b, duration: Math.round(ms), loop: "true" };
+    if (o.pingPong) x["ping-pong"] = "true";
+    if (o.easing) x.easing = o.easing;
+    if (o.delay) x["start-time"] = -Math.round(o.delay);
+    return el("m-attr-anim", x, target);
+  }
+  const T0 = Date.now();
+  const now = () => { try { if (document.timeline && typeof document.timeline.currentTime === "number") return document.timeline.currentTime; } catch (e) {} return Date.now() - T0; };
+  // every timer + listener is guarded and tracked, so one bad event never takes the script down
+  const _setT = setTimeout, _clrT = clearTimeout, _setI = setInterval, _clrI = clearInterval;
+  const TIMERS = new Set(), INTERVALS = new Set();
+  let LAST_ERR = "";
+  const guard = (f) => function () { try { return f.apply(this, arguments); } catch (e) { LAST_ERR = String((e && e.message) || e).slice(0, 140); try { console.error(e); } catch (_) {} } };
+  function later(ms, f) { const h = _setT(() => { TIMERS.delete(h); guard(f)(); }, Math.max(0, ms)); TIMERS.add(h); return h; }
+  function cancel(h) { if (h) { _clrT(h); TIMERS.delete(h); } }
+  function every(ms, f) { const h = _setI(guard(f), ms); INTERVALS.add(h); return h; }
+  const on = (n, ev, f) => n.addEventListener(ev, guard(f));
+  // one-shot move, synced for everyone: final value set at once, the animation draws the movement over it
+  function tween(target, attr, from, to, ms, easing) {
+    target._tw = target._tw || {};
+    const prev = target._tw[attr]; if (prev) { cancel(prev.h); prev.a.remove(); }
+    target.setAttribute(attr, String(r3(to)));
+    const a = el("m-attr-anim", { attr, start: from, end: to, duration: Math.round(ms), loop: "false", easing: easing || "easeInOutCubic", "start-time": Math.round(now()) }, target);
+    const rec = { a };
+    rec.h = later(ms + 80, () => { if (target._tw[attr] !== rec) return; a.remove(); delete target._tw[attr];
+      target.setAttribute(attr, String(r3(to) + (to >= 0 ? 0.001 : -0.001))); later(70, () => { if (!target._tw[attr]) target.setAttribute(attr, String(r3(to))); }); });
+    target._tw[attr] = rec;
+  }
+  // a MOVING FLOOR (people ride it): the glide starts now from where it is; its resting value only changes once it has finished;
+  // a new glide is always added before the old one is removed (the Spire lift lesson)
+  function glide(target, attr, from, to, ms, easing) {
+    target._gl = target._gl || {};
+    if (target._tw && target._tw[attr]) { cancel(target._tw[attr].h); target._tw[attr].a.remove(); delete target._tw[attr]; }
+    const a = el("m-attr-anim", { attr, start: from, end: to, duration: Math.round(ms), loop: "false", easing: easing || "easeInOutSine", "start-time": Math.round(now()) }, target);
+    const old = target._gl[attr], rec = { a, to }; target._gl[attr] = rec;
+    if (old) { cancel(old.h); old.a.remove(); }
+    rec.h = later(ms + 250, () => { if (target._gl[attr] === rec) target.setAttribute(attr, String(r3(to))); });
+    return rec;
+  }
+  function fly(target, attr, a, b, ms, easing) {     // throw-away FX animation (the thing is removed soon after)
+    target.setAttribute(attr, String(r3(b)));
+    return el("m-attr-anim", { attr, start: a, end: b, duration: Math.round(ms), loop: "false", easing: easing || "linear", "start-time": Math.round(now()) }, target);
+  }
+  const polar = (a, r) => [r * Math.sin(a * Math.PI / 180), r * Math.cos(a * Math.PI / 180)];
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const S3 = (v) => ({ sx: v, sy: v, sz: v });
+  let seed = 4593; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  // a sound at a spot, heard nearby only (Otherside fades m-audio with distance); at most 8 at once
+  let SFX_N = 0;
+  function sfx(file, x, y, z, vol, parent) {
+    if (SFX_N >= 8) return; SFX_N++;
+    const a = el("m-audio", { src: url(file), x, y, z, loop: "false", volume: vol || 0.8, "start-time": Math.round(now()) }, parent || LIVE_FX());
+    later(7000, () => { a.remove(); SFX_N--; });
+  }
+  // a looping sound that Otherside actually repeats: the start time is moved on every time it ends (the Spire's lift-music lesson)
+  function loopSound(file, x, y, z, vol, lenMs, parent) {
+    let t0 = Math.round(now());
+    const a = el("m-audio", { src: url(file), x, y, z, loop: "true", volume: vol, "start-time": t0 }, parent);
+    const step = () => { if (!a.parentNode) return; while (t0 + lenMs <= now() + 50) t0 += lenMs; a.setAttribute("start-time", String(t0)); later(t0 + lenMs - now(), step); };
+    later(lenMs, step);
+    return a;
+  }
+
+  // ==========================================================
+  // CORE: the placer seed, the host prompt and the remote board (always there)
+  // ==========================================================
+  const placer = el("m-prompt", { message: "NightGlyders - host code + command", placeholder: "code + command" }, rootGroup);
+  model("ng_floatlamp", S3(1.2), placer);
+  const hostPrompt = el("m-prompt", { id: "ng-host", message: "Host code + command", placeholder: "code + command", y: PARK }, rootGroup);
+  const remoteBoard = el("m-group", { id: "ng-remote", y: PARK, "visible-to": "-1" }, rootGroup);
+  const ONLINE = new Set(), REMOTES = new Set();
+  const ack = { n: 0, l: [] }, OUT = { seq: 0, l: [] };
+  let WORLD = null, GAME = null, LIVE_FX = () => rootGroup;
+  function hostMsg(t) {
+    t = String(t); ack.n++; ack.l.push({ n: ack.n, t }); if (ack.l.length > 12) ack.l.shift();
+    remoteBoard.setAttribute("data-ack", JSON.stringify({ n: ack.n, t, l: ack.l }));
+    paintRemote();
+  }
+  function emit(msg) { OUT.seq++; msg.seq = OUT.seq; OUT.l.push(msg); if (OUT.l.length > 10) OUT.l.shift(); remoteBoard.setAttribute("data-out", JSON.stringify({ seq: OUT.seq, l: OUT.l })); }
+  function paintRemote() {
+    if (!REMOTES.size) return;
+    remoteBoard.setAttribute("data-game", JSON.stringify(Object.assign({ now: now(), built: !!GAME, online: ONLINE.size, err: LAST_ERR, yard: YARD_SPOT }, GAME ? GAME.game() : { ph: "unbuilt" })));
+    remoteBoard.setAttribute("data-players", JSON.stringify(GAME ? GAME.players() : []));
+  }
+  _setI(guard(paintRemote), 1000);
+  function build() {
+    if (GAME) return "ALREADY BUILT";
+    const S = SPOTS[YARD_SPOT]; WORLD = el("m-group", { x: S.x, y: S.y, z: S.z }, rootGroup); ROOT = WORLD;
+    placer.setAttribute("y", PARK);
+    try { GAME = buildWorld(); } catch (e) { LAST_ERR = String(e && e.message); hostMsg("BUILD ERROR: " + LAST_ERR); return "BUILD FAILED"; }
+    return "BUILT - THE GLYDERHEART IS UP. ROOST RUSH: play (crews) then start";
+  }
+  function unbuild() {
+    if (!WORLD) return "ALREADY FOLDED";
+    try { GAME && GAME.dispose(); } catch (e) {}
+    TIMERS.forEach((h) => _clrT(h)); TIMERS.clear(); INTERVALS.forEach((h) => _clrI(h)); INTERVALS.clear();
+    WORLD.remove(); WORLD = null; GAME = null; ROOT = rootGroup; COLS.length = 0; placer.setAttribute("y", 0); LIVE_FX = () => rootGroup;
+    return "FOLDED - BACK TO THE PLACER SEED";
+  }
+  function command(raw, id) {
+    raw = String(raw || "").replace(/\s+/g, " ").trim();
+    if (raw.indexOf(HOST_CODE) !== 0) { hostMsg("WRONG CODE"); return; }
+    const parts = raw.slice(HOST_CODE.length).trim().split(" ").filter(Boolean), cmd = (parts[0] || "").toLowerCase();
+    if (cmd === "remote") { if (id === undefined) { hostMsg("REMOTE: NO CONNECTION ID"); return; }
+      REMOTES.add(id); ONLINE.delete(id); remoteBoard.setAttribute("visible-to", Array.from(REMOTES).join(" ")); hostMsg("UNLOCKED"); return; }
+    if (cmd === "yard") {
+      const a = String(parts[1] || "").toLowerCase();
+      if (a === "here" || a === "show") { YARD_SPOT = a; if (WORLD) { const S = SPOTS[a]; ["x", "y", "z"].forEach((k) => WORLD.setAttribute(k, String(S[k]))); } if (GAME) GAME.skyFits(); }
+      hostMsg(YARD_SPOT === "here" ? "THE HILL'S FRONT EDGE IS AT THE PLACEMENT SPOT (yard show = THE SHOW SPOT)" : "AT THE SHOW SPOT (yard here = IN FRONT OF YOU)"); return;
+    }
+    if (cmd === "build") { hostMsg(build()); return; }
+    if (cmd === "unbuild") { hostMsg(unbuild()); return; }
+    if (cmd === "pads") { SHOW_PADS = !SHOW_PADS; COLS.forEach((n) => { if (SHOW_PADS) { n.removeAttribute("visible"); if (n.tagName.toLowerCase() !== "m-model") { n.setAttribute("color", "#ff00ff"); n.setAttribute("opacity", "0.35"); } } else n.setAttribute("visible", "false"); }); hostMsg("COLLIDERS " + (SHOW_PADS ? "SHOWN" : "HIDDEN")); return; }
+    if (!GAME) { hostMsg("NOT BUILT - SEND build"); return; }
+    let r = null; try { r = GAME.command(cmd, parts); } catch (e) { r = "ERROR: " + (e && e.message); }
+    hostMsg(r || "UNKNOWN: " + cmd + " - TRY build / play / start / stop / end / again / rematch / rounds / music / lite / show / refresh / unbuild");
+  }
+  on(hostPrompt, "prompt", (e) => command(e.detail && e.detail.value, e.detail && e.detail.connectionId));
+  on(placer, "prompt", (e) => command(e.detail && e.detail.value, e.detail && e.detail.connectionId));
+  window.addEventListener("connected", guard((e) => { const c = e.detail && e.detail.connectionId; if (c !== undefined && !REMOTES.has(c)) ONLINE.add(c); }));
+  window.addEventListener("disconnected", guard((e) => {
+    const c = e.detail && e.detail.connectionId; ONLINE.delete(c);
+    if (REMOTES.delete(c)) remoteBoard.setAttribute("visible-to", REMOTES.size ? Array.from(REMOTES).join(" ") : "-1");
+    if (GAME) GAME.left(c);
+  }));
+  if (AUTO_BUILD_MS > 0) _setT(guard(() => { if (!GAME) hostMsg(build()); }), AUTO_BUILD_MS);
+
+  // ==========================================================
+  // THE WORLD - everything BUILD raises
+  // ==========================================================
+  function buildWorld() {
+    const STAGE = el("m-group", {});
+    const LIVE = el("m-group", {}, STAGE);              // FX: bursts, signs, marks
+    LIVE_FX = () => LIVE;
+    const A = D.arena, CF = A.cf;
+    const LITE_SET = [];
+
+    // ---------------------------------------------------------------- zones (frame rate): rooms inside the trunk and the cave's
+    // dressing are only sent to the players who are there (players we haven't placed yet see everything)
+    const ZONES = { r: el("m-group", {}, STAGE), c: el("m-group", {}, STAGE) };
+    const ZSET = { r: new Set(), c: new Set() };
+    const ZKNOWN = new Set();
+    function zoneOf(p) { const rr = Math.hypot(p.x, p.z); return { r: rr < 16 && p.y > -3 && p.y < 175, c: p.y < -24 }; }
+    function zonePaint() {
+      ["r", "c"].forEach((k) => { const ids = []; ONLINE.forEach((id) => { if (!ZKNOWN.has(id) || ZSET[k].has(id)) ids.push(id); });
+        const v = ids.length ? ids.join(" ") : "-1"; if (ZONES[k].getAttribute("visible-to") !== v) ZONES[k].setAttribute("visible-to", v); });
+    }
+
+    // ---------------------------------------------------------------- THE SKY (only at the "here" spot - the show has its own)
+    const SKY = el("m-group", {}, STAGE);
+    { const s = el("m-group", {}, SKY); anim(s, "ry", 0, 360, 1800000); model("ng_sky", S3(900), s);
+      const [mx, mz] = polar(-35, 620); model("ng_moon", Object.assign({ x: mx, y: 300, z: mz }, S3(42)), SKY); }
+    function skyFits() { if (YARD_SPOT === "show") { if (SKY.parentNode) SKY.remove(); } else if (!SKY.parentNode) STAGE.appendChild(SKY); }
+    skyFits();
+
+    // ---------------------------------------------------------------- THE STATIC WORLD (models + their invisible colliders)
+    ["ng_hill", "ng_trunk", "ng_trunk_dress", "ng_branches", "ng_canopy", "ng_floors", "ng_roost", "ng_balcony_nursery", "ng_balcony_gallery"].forEach((f) => model(f, {}, STAGE));
+    ["ng_hill_col", "ng_trunk_col", "ng_canopy_col", "ng_floors_col", "ng_roost_col", "ng_balcony_nursery_col", "ng_balcony_gallery_col"].forEach((f) => colModel(f, {}, STAGE));
+    model("ng_innerribs", {}, ZONES.r);
+    model("ng_cave", {}, ZONES.c); colModel("ng_cave_col", {}, STAGE);
+    const lake = model("ng_lake", {}, ZONES.c); anim(lake, "y", -0.06, 0.06, 4200, { pingPong: true, easing: "easeInOutSine" });
+    // railings (invisible): the Roost's rim, the balconies, the shaft on every floor
+    const railArc = (r, y, a0, a1, step, h, parent) => { for (let a = a0; a <= a1 + 0.01; a += step) { const [x, z] = polar(a, r);
+      solid("m-cube", { x, y: y + h / 2, z, ry: a, width: 2 * Math.PI * r * step / 360 + 0.25, height: h, depth: 0.35 }, parent || STAGE); } };
+    D.roost.rail.forEach(([a0, a1]) => railArc(D.roost.r[1] - 0.3, D.roost.y, a0, a1, 5, 1.3));
+    D.balc.forEach(([n, a0, a1, rin, rout, y, la]) => railArc(rout - 0.25, y, a0, la - 9, 6, 1.3));
+    D.stops.forEach(([k, y]) => { if (k !== "cave") railArc(3.5, y, 30, 330, 20, 1.25); });
+    D.fungi.forEach(([x, y, z, r]) => solid("m-cylinder", { x, y: y - 0.15, z, radius: r, height: 0.3 }, STAGE));   // the secret mushroom steps
+    D.stairs.forEach(([x, y, z, a]) => solid("m-cube", { x, y: y - 0.2, z, ry: a + 90, width: 2.4, height: 0.4, depth: 0.9 }, STAGE));      // out of the lake
+    // the dressing: plants, lamps, nests, frames, benches...
+    D.dress.forEach(([f, x, y, z, ry, s, zone]) => {
+      const parent = zone === "r" ? ZONES.r : zone === "c" ? ZONES.c : STAGE;
+      if (f === "ng_floatlamp") { const g = el("m-group", { x, y, z }, parent), b = el("m-group", {}, g); anim(b, "y", -0.5, 0.5, 4200 + rnd() * 3000, { pingPong: true, easing: "easeInOutSine", delay: rnd() * 4000 }); model(f, Object.assign({ ry }, S3(s)), b); LITE_SET.push(g); return; }
+      if (f === "wd_title") { const g = el("m-group", { x, y, z }, parent), b = el("m-group", {}, g); anim(b, "y", -0.3, 0.3, 5200, { pingPong: true, easing: "easeInOutSine" }); model(f, Object.assign({ ry }, S3(s)), b); return; }
+      model(f, Object.assign({ x, y, z, ry }, S3(s)), parent);
+    });
+    // floor names over each elevator gate, facing out of the shaft (and The Hollow's over the heart-root doorway)
+    D.stops.forEach(([k, y]) => { const g = el("m-group", { y: k === "cave" ? y + 8.2 : y + 4.4, z: k === "cave" ? 6.2 : 4.0 }, k === "cave" ? ZONES.c : ZONES.r); model("wd_" + (k === "cave" ? "cave" : k), S3(k === "cave" ? 1.2 : 0.62), g); });
+
+    // ---------------------------------------------------------------- AMBIENCE: night sounds on the plaza + the Roost, fireflies, moths,
+    // light pulses climbing the trunk's veins, shooting stars
+    const AMB = el("m-group", {}, STAGE);
+    [[0, 3, 45], [0, 3, -45], [45, 3, 0], [-45, 3, 0], [0, 114, 24], [0, 114, -24]].forEach(([x, y, z]) => loopSound("ng_ambience.mp3", x, y, z, 0.35, AMB_MS, AMB));
+    for (let k = 0; k < 9; k++) {                       // firefly clouds drifting round the plaza and the Roost
+      const [x, z] = polar(k * 40 + 10, 30 + (k % 3) * 14), y = k < 7 ? 3 + (k % 3) * 2 : 114;
+      const g = el("m-group", { x, y, z }, STAGE), s = el("m-group", {}, g); anim(s, "ry", 0, k % 2 ? 360 : -360, 40000 + k * 5000); anim(g, "y", y - 1, y + 1.5, 9000 + k * 700, { pingPong: true, easing: "easeInOutSine" });
+      model(k % 2 ? "ng_fireflies" : "ng_fireflies_b", {}, s); LITE_SET.push(g);
+    }
+    for (let k = 0; k < 10; k++) {                      // glowing moths orbiting the trunk, wings beating
+      const orb = el("m-group", { y: 6 + k * 14 }, STAGE), sp = el("m-group", {}, orb); anim(sp, "ry", 0, k % 2 ? 360 : -360, 26000 + k * 3100, { delay: k * 2000 });
+      const m = el("m-group", { z: 26 + (k % 4) * 6, ry: k % 2 ? 90 : -90 }, sp), bob = el("m-group", {}, m); anim(bob, "y", -1.2, 1.2, 2600 + k * 200, { pingPong: true, easing: "easeInOutSine" });
+      const sc = el("m-group", S3(2.2), bob); model("ng_moth_body", {}, sc);
+      [1, -1].forEach((s) => { const w = el("m-group", { sx: s }, sc), f = el("m-group", {}, w); anim(f, "rz", -35, 35, 260 + k * 9, { pingPong: true, easing: "easeInOutSine" }); model("ng_moth_wing", {}, f); });
+      LITE_SET.push(orb);
+    }
+    // sap of light: glowing drops climbing the seven veins (each vein is a helix - a turning group + rising group follows it exactly)
+    const RBP = [[-8, 19.5], [0, 19.0], [30, 17.6], [60, 16.4], [112, 14.4], [150, 12.6], [172, 11.6]];
+    const rbAt = (y) => { for (let i = 1; i < RBP.length; i++) if (y <= RBP[i][0]) { const [a, b] = [RBP[i - 1], RBP[i]]; return a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]); } return 11.6; };
+    D.veins.forEach(([a0], k) => { for (let j = 0; j < 2; j++) {
+      const H = 150, ms = 30000, del = (k * 4300 + j * 15000) % ms;
+      const gy = el("m-group", {}, STAGE), gr = el("m-group", {}, gy); anim(gy, "y", 3, H, ms, { delay: del }); anim(gr, "ry", a0 + D.TW * 3 * 57.3, a0 + D.TW * H * 57.3, ms, { delay: del });
+      const c = el("m-group", {}, gr); anim(c, "z", rbAt(3) * 0.97 + 1.6, rbAt(H) * 0.95, ms, { delay: del });
+      model("ng_star", Object.assign({ rx: -90 }, { sx: 3, sy: 3, sz: 5 }), c); LITE_SET.push(gy);
+    } });
+    every(9000, () => {                                 // shooting stars
+      if (rnd() < 0.45 || !SKY.parentNode) return;
+      const [x, z] = polar(rnd() * 360, 300 + rnd() * 200), g = el("m-group", { x, y: 260 + rnd() * 120, z, ry: rnd() * 360, rx: 12 + rnd() * 10 }, LIVE), m = el("m-group", {}, g);
+      fly(m, "z", 0, 160, 1300, "easeInQuad"); model("ng_star", { sx: 4, sy: 4, sz: 40 }, m); later(1400, () => g.remove());
+    });
+
+    // ---------------------------------------------------------------- PLAYERS (positions from the probe + the pads they touch)
+    const P = new Map();
+    const pl = (id) => { let p = P.get(id); if (!p) { p = { id, x: 0, y: 0, z: 0, t: 0, crew: null, pick: null, st: "none", mk: null, mkKey: "", sg: null, sgKey: "", tempUntil: 0, roosted: 0, perch: new Map(), safeN: 0 }; P.set(id, p); } return p; };
+    const probe = el("m-position-probe", { range: 700, interval: 300 }, STAGE);
+    const onPos = (e) => {
+      const id = e.detail && e.detail.connectionId; if (id === undefined || REMOTES.has(id)) return;
+      const er = e.detail.elementRelative && e.detail.elementRelative.position;
+      const dr = (e.detail.documentRelative && e.detail.documentRelative.position) || e.detail.position;
+      const ok = (v) => v && typeof v.x === "number" && !isNaN(v.x);
+      const S = SPOTS[YARD_SPOT];
+      const pos = ok(er) ? er : ok(dr) ? { x: dr.x - S.x, y: dr.y - S.y, z: dr.z - S.z } : null;
+      if (!pos) return;
+      const p = pl(id); p.x = pos.x; p.y = pos.y; p.z = pos.z; p.t = now();
+      const z = zoneOf(p); ZKNOWN.add(id); ["r", "c"].forEach((k) => { if (z[k]) ZSET[k].add(id); else ZSET[k].delete(id); });
+      moveMark(p); moveSign(p);
+      RR.onPos(p);
+    };
+    on(probe, "positionenter", onPos); on(probe, "positionmove", onPos);
+    on(probe, "positionleave", (e) => { const id = e.detail && e.detail.connectionId; ZKNOWN.delete(id); ZSET.r.delete(id); ZSET.c.delete(id); });
+    every(1000, zonePaint);
+    // crew rings under players + private signs over their heads (only they see them)
+    function mark(p, crew) {
+      if (!crew) { if (p.mk) { p.mk.remove(); p.mk = null; p.mkKey = ""; } return; }
+      if (!p.mk) { p.mk = el("m-group", { x: r3(p.x), y: r3(p.y + 0.08), z: r3(p.z) }, LIVE); el("m-attr-lerp", { attr: "x,y,z", duration: 300 }, p.mk); p.mk._m = model("ng_mark_" + crew, {}, p.mk); p.mkKey = crew; }
+      else if (p.mkKey !== crew) { p.mk._m.setAttribute("src", url("ng_mark_" + crew)); p.mkKey = crew; }
+    }
+    function moveMark(p) { if (!p.mk) return; p.mk.setAttribute("x", r3(p.x)); p.mk.setAttribute("y", r3(p.y + 0.08)); p.mk.setAttribute("z", r3(p.z)); }
+    function moveSign(p) { if (!p.sg) return; p.sg.setAttribute("x", r3(p.x)); p.sg.setAttribute("y", r3(p.y + 2.9)); p.sg.setAttribute("z", r3(p.z)); }
+    function sign(p, key, ms) {
+      if (ms) { p.tempUntil = now() + ms; later(ms + 30, () => { if (now() >= p.tempUntil - 5) sign(p, null); }); }
+      if (!key) { if (p.sg) { p.sg.remove(); p.sg = null; p.sgKey = ""; } return; }
+      if (!p.sg) { p.sg = el("m-group", { x: r3(p.x), y: r3(p.y + 2.9), z: r3(p.z), "visible-to": String(p.id) }, LIVE); el("m-attr-lerp", { attr: "x,y,z", duration: 300 }, p.sg);
+        const b = el("m-group", {}, p.sg); anim(b, "ry", 0, 360, 9000); p.sg._m = model(key, S3(0.32), b); p.sgKey = key; }
+      else if (p.sgKey !== key) { p.sg._m.setAttribute("src", url(key)); p.sgKey = key; }
+    }
+
+    // ---------------------------------------------------------------- FX
+    function spores(x, y, z, violet) {
+      const g = el("m-group", { x, y, z }, LIVE), s1 = el("m-group", {}, g), s2 = el("m-group", {}, s1), s3 = el("m-group", {}, s2);
+      fly(s1, "sx", 0.4, 3.2, 1300, "easeOutCubic"); fly(s2, "sy", 0.4, 2.4, 1300, "easeOutCubic"); fly(s3, "sz", 0.4, 3.2, 1300, "easeOutCubic"); fly(g, "y", y, y + 2.2, 1500, "easeOutQuad");
+      model(violet ? "ng_spores_v" : "ng_spores", {}, s3); later(1500, () => g.remove());
+    }
+    function wave(x, y, z, size, ms) {
+      const g = el("m-group", { x, y, z }, LIVE), a = el("m-group", {}, g), b = el("m-group", {}, a);
+      fly(a, "sx", 0.3, size, ms, "easeOutQuad"); fly(b, "sz", 0.3, size, ms, "easeOutQuad"); model("ng_wave", {}, b); later(ms + 50, () => g.remove());
+    }
+
+    // ---------------------------------------------------------------- THE GLYDE ROUTE: landing branches light up + sing
+    const BR = D.branches.map((b, k) => {
+      const g = el("m-group", {}, STAGE);
+      const br = { k, g, lit: null, until: 0, on: new Map(), lastNote: -1e9, mid: b.mid };
+      b.s.forEach(([x, y, z, yaw, pitch, len]) => {
+        const yg = el("m-group", { x, y, z, ry: yaw }, g);
+        const pad = solid("m-cube", { rx: -pitch, width: 3.8, height: 0.4, depth: len, "collision-interval": 150 }, yg);
+        on(pad, "collisionstart", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return; br.on.set(id, (br.on.get(id) || 0) + 1);
+          const q = e.detail.position; landed(br, id, q && typeof q.x === "number" ? [x + q.x, y + 0.3, z + q.z] : [x, y + 0.3, z]); });
+        on(pad, "collisionend", (e) => { const id = e.detail && e.detail.connectionId; const n = (br.on.get(id) || 0) - 1; if (n > 0) br.on.set(id, n); else br.on.delete(id); });
+      });
+      return br;
+    });
+    function lightBranch(br, ms) {
+      br.until = Math.max(br.until, now() + (ms || 7000));
+      if (!br.lit) br.lit = model("ng_lit_" + D.branches[br.k].n, {}, br.g);
+    }
+    function note(k, x, y, z) { sfx("ng_note" + (1 + clamp(k, 0, 12)) + ".mp3", x, y, z, 0.75); }
+    function landed(br, id, at) {
+      const fresh = !br.lit;
+      lightBranch(br);
+      if (now() - br.lastNote > 900) { br.lastNote = now(); note(br.k, at[0], at[1], at[2]); }
+      spores(at[0], at[1], at[2], br.k % 2); if (fresh) wave(at[0], at[1] - 0.25, at[2], 6, 900);
+    }
+    every(500, () => { const t = now(); BR.forEach((br) => { if (br.lit && t > br.until && !br.on.size) { br.lit.remove(); br.lit = null; } else if (br.lit && br.on.size) br.until = Math.max(br.until, t + 4000); }); });
+    // THE TREE SINGS (a moon bell, or the host's "show"): every branch lights from the crown down, the scale falling
+    let singAt = -1e9;
+    function sing() {
+      if (now() - singAt < 9000) return false; singAt = now();
+      for (let i = BR.length - 1, n = 0; i >= 0; i--, n++) { const br = BR[i]; later(n * 260, () => { lightBranch(br, 9000); const [x, y, z] = br.mid; note(br.k, x, y, z); spores(x, y + 0.5, z, i % 2); wave(x, y, z, 9, 1100); }); }
+      return true;
+    }
+
+    // ---------------------------------------------------------------- BLOSSOM LIFTS: a giant flower rides a column of light up a tier
+    const LIFT_CYCLE = 24000, L_WAIT = 6000, L_RIDE = 7000, L_TOP = 4000;
+    D.lifts.forEach(([x, z, y0, y1], k) => {
+      const col = el("m-group", { x, y: y0 - 1, z }, STAGE), cs = el("m-group", { sy: y1 - y0 + 7 }, col), spin = el("m-group", {}, cs); anim(spin, "ry", 0, 360, 9000 + k * 1300);
+      model("ng_updraft", {}, spin); LITE_SET.push(col);
+      const g = el("m-group", { x, y: y0, z }, STAGE);
+      model("ng_blossom", {}, g);
+      solid("m-cylinder", { y: -0.3, radius: 4.0, height: 0.6, "collision-interval": 120 }, g);
+      const cycle = () => {
+        const t = now(), ph = (t + k * 5000) % LIFT_CYCLE;           // every flower keeps its own beat, the same on every screen
+        if (ph < L_WAIT) { later(L_WAIT - ph, cycle); return; }
+        if (ph < L_WAIT + L_RIDE) { glide(g, "y", y0, y1, L_WAIT + L_RIDE - ph, "easeInOutSine"); sfx("ng_whoosh.mp3", x, y0 + 2, z, 0.7); later(L_WAIT + L_RIDE + L_TOP - ph, cycle); return; }
+        if (ph < L_WAIT + L_RIDE + L_TOP) { later(L_WAIT + L_RIDE + L_TOP - ph, cycle); return; }
+        glide(g, "y", y1, y0, LIFT_CYCLE - ph, "easeInOutSine"); later(LIFT_CYCLE - ph + 30, cycle);
+      };
+      cycle();
+    });
+
+    // ---------------------------------------------------------------- GLIDE RINGS (down from the crown) + MOON BELLS
+    D.rings.forEach(([x, y, z, ry], k) => { const g = el("m-group", { x, y, z, ry }, STAGE), s = el("m-group", {}, g); anim(s, "rz", 0, k % 2 ? 360 : -360, 30000 + k * 2000); model("ng_ring", S3(1.4), s); });
+    D.bells.forEach(([x, y, z, a]) => {
+      const g = el("m-group", { x, y, z, ry: a + 90 }, ZONES.r);
+      const hb = hitBox({ y: 3.3, width: 1.8, height: 1.9, depth: 1.8 }, g);
+      let busy = 0;
+      on(hb, "click", () => {
+        if (now() < busy) return; busy = now() + 3500;
+        sfx("ng_bell.mp3", x, y + 3, z, 0.9);
+        const lit = model("ng_bell_lit", {}, g); later(3200, () => lit.remove());
+        [0, 600, 1200].forEach((d) => later(d, () => wave(0, y + 0.3, 0, 22, 1800)));
+        if (sing()) hostMsg("A MOON BELL RANG - THE TREE SINGS");
+      });
+    });
+    // ---------------------------------------------------------------- MOON EGGS (Nursery): click one - it wobbles, its cracks glow, sparkles
+    D.eggs.forEach(([x, y, z, a]) => {
+      const g = el("m-group", { x, y, z }, ZONES.r), w = el("m-group", {}, g);
+      model("ng_egg", S3(1.1), w);
+      const hb = hitBox({ y: 0.7, width: 1.3, height: 1.5, depth: 1.3 }, g);
+      let busy = 0;
+      on(hb, "click", () => {
+        if (now() < busy) return; busy = now() + 4000;
+        const wob = anim(w, "rz", -9, 9, 180, { pingPong: true, easing: "easeInOutSine" }); later(1500, () => { wob.remove(); w.setAttribute("rz", "0.001"); later(80, () => w.setAttribute("rz", "0")); });
+        const lit = model("ng_egg_lit", S3(1.1), w); later(3600, () => lit.remove());
+        later(900, () => { spores(x, y + 1.2, z, true); spores(x, y + 1.4, z, false); sfx("ng_sparkle.mp3", x, y + 1, z, 0.7); });
+      });
+    });
+
+    // ---------------------------------------------------------------- THE ELEVATOR: a seed pod up the middle of the trunk
+    const STOPS = D.stops.map((s) => s[1]);
+    const POD = el("m-group", { y: 0 }, STAGE);
+    model("ng_pod", {}, POD);
+    solid("m-cylinder", { y: -0.3, radius: D.pod.r - 0.05, height: 0.6, "collision-interval": 100 }, POD);
+    for (let k = 0; k < 10; k++) { const a = 18 + 36 * k; if (a < 30 || a > 330) continue; const [x, z] = polar(a, D.pod.r + 0.05);
+      solid("m-cube", { x, y: 1.6, z, ry: a, width: 2 * D.pod.r * Math.tan(Math.PI / 10) + 0.2, height: 3.2, depth: 0.2 }, POD); }
+    const podGate = solid("m-cube", { y: 1.6, z: D.pod.r + 0.05, width: 3.6, height: 3.2, depth: 0.2 }, POD);
+    // the panel: a glowing seed + the floor's word per row
+    D.pod.buttons.forEach(([bx, by, bz], k) => {
+      const w = el("m-group", { x: bx + 0.75, y: by - 0.04, z: bz + 0.03 }, POD); model("wd_" + D.stops[k][0], S3(0.085), w);
+      const hb = hitBox({ x: bx + 0.45, y: by, z: bz + 0.1, width: 1.5, height: 0.22, depth: 0.25 }, POD);
+      on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
+    });
+    const hum = el("m-group", {}, POD);
+    // landings: a gate (invisible) across each floor's opening while the pod is away, and a call post with a glowing seed
+    const LAND = D.stops.map(([name, y], k) => {
+      const cave = name === "cave", gr = cave ? 4.9 : 3.55;
+      const gate = solid("m-cube", { y: y + 1.4, z: gr, width: cave ? 4.6 : 3.8, height: 2.8, depth: 0.3 }, STAGE);
+      const [cx, cz] = polar(cave ? 22 : 36, cave ? 7.4 : 4.5);
+      const post = el("m-group", { x: cx, y, z: cz, ry: cave ? 22 : 36 }, STAGE); model("ng_callpost", {}, post);
+      const hb = hitBox({ y: 1.35, width: 0.8, height: 0.9, depth: 0.8 }, post);
+      on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
+      return { name, y, gate, gy: y + 1.4, post, glow: null };
+    });
+    const E = { at: 1, busy: false, req: new Set(), open: false, dir: 1, tok: 0 };
+    POD.setAttribute("y", String(STOPS[E.at]));
+    const LIFT_SPEED = 7, DWELL = 6500;
+    const moveMs = (a, b) => Math.round(Math.max(3500, Math.abs(STOPS[b] - STOPS[a]) / LIFT_SPEED * 1000 + 1800));
+    function doors(open, k) {
+      E.open = open;
+      podGate.setAttribute("y", open ? "-60" : "1.6");
+      LAND[k].gate.setAttribute("y", String(open ? -300 : LAND[k].gy));
+    }
+    function request(k, id) {
+      if (k === E.at && !E.busy) { if (!E.open) { doors(true, k); sfx("ng_lift_chime.mp3", 0, STOPS[k] + 2, 3, 0.7); } return; }
+      E.req.add(k);
+      const l = LAND[k]; if (!l.glow) l.glow = model("ng_callpost_lit", {}, l.post);
+      pump();
+    }
+    function pump() {
+      if (E.busy) return;
+      E.req.delete(E.at);
+      if (!E.req.size) return;
+      const ks = Array.from(E.req); let ahead = ks.filter((k) => (k - E.at) * E.dir > 0);
+      if (!ahead.length) { E.dir = -E.dir; ahead = ks.filter((k) => (k - E.at) * E.dir > 0); }
+      const next = ahead.sort((a, b) => Math.abs(a - E.at) - Math.abs(b - E.at))[0];
+      const tok = ++E.tok; E.busy = true; E.deadline = now() + moveMs(E.at, next) + DWELL + 8000;
+      const go = () => {
+        if (E.tok !== tok) return;
+        const ms = moveMs(E.at, next), from = STOPS[E.at], to = STOPS[next];
+        glide(POD, "y", from, to, ms, "easeInOutSine");
+        const h = loopSound("ng_lift_hum.mp3", 0, 1.5, 0, 0.5, 4000, hum);
+        later(ms, () => {
+          h.remove(); if (E.tok !== tok) return;
+          E.at = next; E.req.delete(next); const l = LAND[next]; if (l.glow) { l.glow.remove(); l.glow = null; }
+          doors(true, next); sfx("ng_lift_chime.mp3", 0, to + 2, 3, 0.7);
+          later(DWELL, () => { if (E.tok !== tok) return; E.busy = false; if (E.req.size) { doors(false, E.at); later(1100, pump); } });
+        });
+      };
+      if (E.open) { doors(false, E.at); later(1100, go); } else go();
+    }
+    // self-healing: a ride that lost a step snaps clean at its floor
+    every(3000, () => { if (E.busy && now() > E.deadline) { E.tok++; E.busy = false; const y = STOPS[E.at]; glide(POD, "y", y, y, 1); doors(true, E.at); hostMsg("ELEVATOR HEALED AT " + D.stops[E.at][0].toUpperCase()); pump(); } });
+    doors(true, E.at);
+
+    // ==========================================================
+    // ROOST RUSH (the cave game)
+    // ==========================================================
+    const ARENA = el("m-group", {}, STAGE);
+    const PET = [];
+    for (let k = 0; k < 8; k++) { const a = k * 45, [x, z] = polar(a, A.petal); const g = el("m-group", { x, y: CF, z, ry: a }, ARENA); model("ng_rr_petal", {}, g); PET.push(g); }
+    const FLOORCOL = colModel("ng_rr_floor_col", {}, ARENA);
+    const PERCH = D.perches.map(([x, z], i) => {
+      const g = el("m-group", { x, y: CF - 5.2, z, ry: i * 47 }, ARENA); model("ng_perch", {}, g);
+      return { i, x, z, g, lit: null, pad: null, up: false };
+    });
+    // the status boards round the heart root (four faces): a word + a number
+    const BOARDS = [0, 90, 180, 270].map((a) => { const [x, z] = polar(a, 7.6); const g = el("m-group", { x, y: CF + 12.5, z, ry: a }, ZONES.c);
+      return { word: el("m-group", {}, g), num: el("m-group", { y: -2.6 }, g) }; });
+    let wordNow = "", numNow = "";
+    function boardWord(w) { if (w === wordNow) return; wordNow = w; BOARDS.forEach((b) => { while (b.word.firstChild) b.word.firstChild.remove(); if (w) model(w, S3(2.0), b.word); }); }
+    function boardNum(n) { const s = n === null || n === undefined ? "" : String(clamp(n, 0, 99)); if (s === numNow) return; numNow = s;
+      BOARDS.forEach((b) => { while (b.num.firstChild) b.num.firstChild.remove(); s.split("").forEach((ch, i) => model("wd_d" + ch, Object.assign({ x: (i - (s.length - 1) / 2) * 1.5 }, S3(2.2)), b.num)); }); }
+    boardWord("wd_roostrush");
+    const MUSIC = el("m-group", {}, ARENA);
+    function musicOn() { musicOff(); if (!G.music) return; [[18, 0], [-18, 0], [0, 18], [0, -18]].forEach(([x, z]) => loopSound("ng_rr_music.mp3", x, CF + 6, z, 0.55 * G.vol, MUSIC_MS, MUSIC)); }
+    function musicOff() { while (MUSIC.firstChild) MUSIC.firstChild.remove(); }
+
+    const G = { ph: "idle", round: 0, crews: {}, elim: [], pts: {}, timers: [], rematch: null, lastCrews: null, music: true, vol: 1, lite: false, n: 0, result: null };
+    const phaseLater = (ms, f) => { const h = later(ms, f); G.timers.push(h); return h; };
+    const clearPhase = () => { G.timers.forEach(cancel); G.timers = []; };
+    const inArena = (p) => Math.hypot(p.x, p.z) < A.r1 + 0.5 && p.y > A.basin - 1 && p.y < CF + 6;
+    const crewOf = (x, z) => CREWS.find((c) => Math.sign(x || 1e-6) === CREW_SIDE[c][0] && Math.sign(z || 1e-6) === CREW_SIDE[c][1]);
+    const alive = () => Array.from(P.values()).filter((p) => p.st === "in");
+    const crewAlive = (c) => (G.crews[c] || []).filter((id) => (P.get(id) || {}).st === "in").length;
+
+    function perchUp(pc, lit) {
+      pc.up = true; glide(pc.g, "y", CF - 5.2, CF, 1500, "easeOutBack");
+      if (lit) { pc.lit = model("ng_perch_lit", {}, pc.g);
+        pc.pad = solid("m-cylinder", { y: 1.22, radius: 1.95, height: 0.4, "collision-interval": 100 }, pc.g);
+        on(pc.pad, "collisionstart", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return; const p = pl(id); p.perch.set(pc.i, (p.perch.get(pc.i) || 0) + 1); p.roosted = now(); });
+        on(pc.pad, "collisionend", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return; const p = pl(id); const n = (p.perch.get(pc.i) || 0) - 1; if (n > 0) p.perch.set(pc.i, n); else p.perch.delete(pc.i); p.roosted = now(); }); }
+    }
+    function perchDown(pc) {
+      if (!pc.up) return; pc.up = false; glide(pc.g, "y", CF, CF - 5.2, 1800, "easeInCubic");
+      if (pc.lit) { pc.lit.remove(); pc.lit = null; }
+      if (pc.pad) { pc.pad.remove(); pc.pad = null; P.forEach((p) => p.perch.delete(pc.i)); }
+    }
+    function floorDrop(down) {
+      PET.forEach((g, k) => later(k * 60, () => glide(g, "y", down ? CF : CF - 4.0, down ? CF - 4.0 : CF, down ? 900 : 2600, down ? "easeInQuad" : "easeInOutSine")));
+      if (down) { if (FLOORCOL.parentNode) FLOORCOL.remove(); } else later(2700, () => { if (!FLOORCOL.parentNode) ARENA.appendChild(FLOORCOL); });
+    }
+    // the lobby: crews picked by quadrant of the arena (or fixed: G.rematch / the event's teams)
+    function play() {
+      stopGame(true);
+      G.ph = "lobby"; G.n++; G.round = 0; G.elim = []; G.crews = {}; G.pts = {}; G.result = null;
+      P.forEach((p) => { p.st = "none"; p.crew = null; p.pick = null; p.perch.clear(); mark(p, null); sign(p, null); });
+      boardWord("wd_crews"); boardNum(null);
+      return "ROOST RUSH - CREWS OPEN: STAND IN YOUR CREW'S QUARTER OF THE ARENA (RED FRONT-LEFT, TEAL FRONT-RIGHT, MUSTARD BACK-LEFT, CREAM BACK-RIGHT). THEN start";
+    }
+    function start() {
+      if (G.ph !== "lobby") return G.ph === "idle" ? "OPEN THE CREWS FIRST (play) - OR rematch" : "ALREADY RUNNING";
+      CREWS.forEach((c) => { G.crews[c] = []; G.pts[c] = 0; });
+      P.forEach((p) => {
+        let c = null;
+        if (G.rematch) c = G.rematch[p.id] || null;
+        else if (p.t && now() - p.t < 4000 && inArena(p)) c = p.pick || crewOf(p.x, p.z);
+        if (!c) return;
+        p.crew = c; p.st = "in"; G.crews[c].push(p.id); mark(p, c); sign(p, "wd_" + c, 3000);
+      });
+      G.rematch = null;
+      const n = alive().length;
+      if (!n) { return "NOBODY IS ON THE ARENA - STAND ON THE MOSS FLOOR, THEN start"; }
+      G.ph = "ready"; boardWord("wd_ready"); boardNum(null);
+      [3, 2, 1].forEach((d, i) => phaseLater(i * 1000, () => { boardNum(d); sfx("ng_tick.mp3", 0, CF + 10, 0, 0.9); }));
+      phaseLater(3000, roundStart);
+      return "START - " + CREWS.map((c) => c.toUpperCase() + " " + G.crews[c].length).join(", ");
+    }
+    function roundStart() {
+      G.round++; G.ph = "glyde";
+      PERCH.forEach(perchDown);
+      boardWord("wd_dance"); boardNum(alive().length);
+      musicOn();
+      const ms = GLYDE_MS[0] + rnd() * (GLYDE_MS[1] - GLYDE_MS[0]);
+      phaseLater(ms, findPhase);
+      hostMsg("ROUND " + G.round + " - GLYDE! (" + alive().length + " UP)");
+    }
+    function findPhase() {
+      G.ph = "find"; musicOff();
+      const n = alive().length, K = clamp(Math.ceil(n * 0.72 / CAP), 1, PERCH.length);
+      // spread the lit roosts round the whole arena (shuffled)
+      const order = PERCH.slice().sort(() => rnd() - 0.5).slice(0, K);
+      order.forEach((pc, i) => later(i * 70, () => { perchUp(pc, true); spores(pc.x, CF + 1.6, pc.z, false); }));
+      boardWord("wd_find"); boardNum(K);
+      const W = Math.round(FIND_MS[0] + (FIND_MS[1] - FIND_MS[0]) * clamp((G.round - 1) / 6, 0, 1));
+      for (let s = Math.ceil(W / 1000); s >= 1; s--) phaseLater(W - s * 1000, () => sfx("ng_tick.mp3", 0, CF + 10, 0, 0.7));
+      phaseLater(W, dropPhase);
+    }
+    function dropPhase() {
+      G.ph = "drop"; boardWord("wd_drop"); boardNum(null);
+      // judgement: on a lit roost NOW (its pad says so), or the tracker puts you on one, high enough
+      const lit = PERCH.filter((pc) => pc.lit);
+      const onRoost = (p) => p.perch.size > 0 || (p.t && now() - p.t < 1500 && p.y > CF + 0.9 && lit.some((pc) => Math.hypot(p.x - pc.x, p.z - pc.z) < 2.15));
+      const out = [], safe = [];
+      alive().forEach((p) => (onRoost(p) ? safe : out).push(p));
+      floorDrop(true); sfx("ng_drop.mp3", 0, CF + 3, 0, 0.9);
+      safe.forEach((p) => { p.safeN++; G.pts[p.crew] = (G.pts[p.crew] || 0) + 1; sign(p, "wd_safe", 3000); });
+      out.forEach((p) => { p.st = "out"; mark(p, null); sign(p, "wd_out", 6000); });
+      later(400, () => sfx("ng_safe.mp3", 0, CF + 3, 0, 0.6));
+      // whole crews gone?
+      CREWS.forEach((c) => { if ((G.crews[c] || []).length && !crewAlive(c) && !G.elim.includes(c)) G.elim.push(c); });
+      const left = CREWS.filter((c) => crewAlive(c) > 0), started = CREWS.filter((c) => (G.crews[c] || []).length);
+      hostMsg("DROP! ROUND " + G.round + ": " + safe.length + " SAFE, " + out.length + " OUT - " + left.map((c) => c.toUpperCase() + " " + crewAlive(c)).join(", "));
+      phaseLater(EXIT_MS, () => {
+        floorDrop(false); PERCH.forEach(perchDown);
+        const one = started.length > 1 ? left.length <= 1 : alive().length <= 1;
+        if (one || !left.length || G.round >= MAX_ROUNDS) phaseLater(2800, () => finish(!left.length ? "everyone dropped" : G.round >= MAX_ROUNDS ? "rounds" : "last crew"));
+        else phaseLater(3200, roundStart);
+      });
+    }
+    function finish(reason) {
+      G.ph = "results"; musicOff();
+      const played = CREWS.filter((c) => (G.crews[c] || []).length);
+      const elimIdx = (c) => { const i = G.elim.indexOf(c); return i < 0 ? 99 : i; };
+      const rank = played.slice().sort((a, b) => crewAlive(b) - crewAlive(a) || elimIdx(b) - elimIdx(a) || (G.pts[b] || 0) - (G.pts[a] || 0)).concat(CREWS.filter((c) => !played.includes(c)));
+      G.result = rank;
+      G.lastCrews = {}; played.forEach((c) => G.crews[c].forEach((id) => { G.lastCrews[id] = c; }));
+      const crews = {}; CREWS.forEach((c) => { crews[c] = { players: (G.crews[c] || []).length, standing: crewAlive(c), points: G.pts[c] || 0 }; });
+      emit({ type: "result", game: "roostrush", n: G.n, rank, crews, reason });
+      if (played.length) { boardWord("wd_" + rank[0]); phaseLater(2500, () => boardWord("wd_wins")); } else boardWord("wd_draw");
+      boardNum(null); sfx("ng_win.mp3", 0, CF + 10, 0, 0.9);
+      // the winners' roosts rise in their colour... a shower of spores round the arena
+      for (let i = 0; i < 18; i++) later(i * 250, () => { const [x, z] = polar(rnd() * 360, 10 + rnd() * 20); spores(x, CF + 2 + rnd() * 6, z, i % 2); });
+      P.forEach((p) => { if (p.st === "in") sign(p, "wd_wins", 6000); });
+      hostMsg("ROOST RUSH RESULT: " + rank.map((c) => c.toUpperCase() + " " + crewAlive(c) + " UP / " + (G.pts[c] || 0) + " PTS").join(" > ") + " - " + reason.toUpperCase());
+      phaseLater(15000, () => { G.ph = "idle"; boardWord("wd_roostrush"); P.forEach((p) => { if (p.st !== "none") { p.st = "none"; mark(p, null); } }); });
+    }
+    function stopGame(quiet) {
+      clearPhase(); musicOff(); PERCH.forEach(perchDown);
+      if (!FLOORCOL.parentNode) floorDrop(false);
+      G.ph = "idle"; P.forEach((p) => { p.st = "none"; mark(p, null); sign(p, null); p.perch.clear(); });
+      boardWord("wd_roostrush"); boardNum(null);
+      return quiet ? null : "ROOST RUSH STOPPED";
+    }
+    const RR = {
+      onPos(p) {                                       // the lobby: your crew is the quarter of the arena you stand in
+        if (G.ph !== "lobby") return;
+        if (G.rematch) { const c = G.rematch[p.id]; if (c) mark(p, c); return; }
+        if (inArena(p) && p.y > CF - 1) { const c = crewOf(p.x, p.z); if (c !== p.pick) { p.pick = c; mark(p, c); } }
+        else if (p.pick) { p.pick = null; mark(p, null); }
+      },
+    };
+    every(1000, () => { if (G.ph === "lobby") { const n = {}; CREWS.forEach((c) => (n[c] = 0)); P.forEach((p) => { if (p.pick && now() - p.t < 4000) n[p.pick]++; }); boardNum(CREWS.reduce((s, c) => s + n[c], 0)); G.lobby = n; } });
+
+    // ---------------------------------------------------------------- the host mushroom by the cave mouth (unlabelled)
+    { const hp = el("m-prompt", { x: -14, y: -PLAZA, z: 141, message: "Host code + command", placeholder: "code + command" }, STAGE);
+      model("ng_shroom3", S3(1.4), hp); on(hp, "prompt", (e) => command(e.detail && e.detail.value, e.detail && e.detail.connectionId)); }
+
+    // ---------------------------------------------------------------- HOST COMMANDS
+    function cmd(c, parts) {
+      if (c === "play") return play();
+      if (c === "start") return start();
+      if (c === "stop") return stopGame();
+      if (c === "end") { if (["glyde", "find", "drop", "ready"].indexOf(G.ph) < 0) return "NOT PLAYING"; clearPhase(); PERCH.forEach(perchDown); if (!FLOORCOL.parentNode) floorDrop(false); finish("host"); return "ENDED BY THE HOST - RESULTS UP"; }
+      if (c === "again") { if (G.ph === "glyde" || G.ph === "find" || G.ph === "drop") return "A GAME IS RUNNING - end IT FIRST"; return play(); }
+      if (c === "rematch") { if (!G.lastCrews) return "NO CREWS TO REUSE YET"; const keep = G.lastCrews; play(); G.rematch = keep; phaseLater(4000, () => { if (G.ph === "lobby") hostMsg(start()); }); return "REMATCH - SAME CREWS, COUNTING IN"; }
+      if (c === "teams") { try { G.rematch = JSON.parse(parts.slice(1).join(" ")); return "EVENT TEAMS LOADED (" + Object.keys(G.rematch).length + " PLAYERS) - play THEN start"; } catch (e) { return "teams {\"connectionId\":\"red\", ...}"; } }
+      if (c === "rounds") { const v = Number(parts[1]); if (v > 0) MAX_ROUNDS = clamp(Math.round(v), 1, 30); return "ROOST RUSH: UP TO " + MAX_ROUNDS + " ROUNDS"; }
+      if (c === "music") { const a = (parts[1] || "").toLowerCase();
+        if (a === "off") { G.music = false; musicOff(); return "MUSIC OFF"; } if (a === "on") { G.music = true; if (G.ph === "glyde") musicOn(); return "MUSIC ON"; }
+        if (a === "up" || a === "down") { G.vol = clamp(G.vol + (a === "up" ? 0.2 : -0.2), 0.2, 2); if (G.ph === "glyde") musicOn(); return "MUSIC " + Math.round(G.vol * 100) + "%"; }
+        return "music on | off | up | down"; }
+      if (c === "show") { return sing() ? "THE TREE SINGS" : "WAIT A MOMENT - IT IS STILL SINGING"; }
+      if (c === "lite") { const a = String(parts[1] || "").toLowerCase(), want = a === "on" ? true : a === "off" ? false : !G.lite; if (want === G.lite) return "LITE MODE IS ALREADY " + (want ? "ON" : "OFF");
+        G.lite = want; LITE_SET.forEach((g) => { if (want) { g._home = g.parentNode; if (g._home) g.remove(); } else if (g._home) { g._home.appendChild(g); g._home = null; } });
+        return "LITE MODE " + (want ? "ON - FIREFLIES, MOTHS, LIGHT PULSES, FLOATING LAMPS AND THE UPDRAFT COLUMNS REMOVED" : "OFF - EVERYTHING IS BACK"); }
+      if (c === "refresh") { const p = STAGE.parentNode, nx = STAGE.nextSibling; STAGE.remove(); if (nx && nx.parentNode === p) p.insertBefore(STAGE, nx); else p.appendChild(STAGE); return "REFRESHED - THE SCENE IS RE-SENT TO EVERYONE"; }
+      if (c === "lift") { const k = D.stops.findIndex((s) => s[0] === (parts[1] || "").toLowerCase()); if (k < 0) return "lift cave|roots|nursery|gallery|roost|crown"; request(k); return "ELEVATOR CALLED TO " + D.stops[k][0].toUpperCase(); }
+      return null;
+    }
+    function game() {
+      const crews = {}; CREWS.forEach((c) => { crews[c] = { n: (G.crews[c] || []).length, up: crewAlive(c), pts: G.pts[c] || 0 }; });
+      return { ph: G.ph, round: G.round, maxRounds: MAX_ROUNDS, crews, lobby: G.ph === "lobby" ? G.lobby : null, rank: G.result, up: alive().length,
+        elevator: D.stops[E.at][0], liftBusy: E.busy, lit: BR.filter((b) => b.lit).length, lite: G.lite, music: G.music,
+        inRooms: ZSET.r.size, inCave: ZSET.c.size, tracked: P.size };
+    }
+    function players() { return Array.from(P.values()).filter((p) => p.crew || p.pick).map((p) => [p.id, p.crew || p.pick || "", p.st, p.safeN]); }
+    function left(id) { const p = P.get(id); if (!p) return; mark(p, null); sign(p, null); if (p.st === "in") p.st = "out"; ZKNOWN.delete(id); ZSET.r.delete(id); ZSET.c.delete(id);
+      BR.forEach((b) => b.on.delete(id)); if (G.ph === "idle") P.delete(id); }
+    function dispose() { clearPhase(); }
+    return { command: cmd, game, players, left, dispose, skyFits };
+  }
+})();
+</script>

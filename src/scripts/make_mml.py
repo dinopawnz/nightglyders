@@ -1,0 +1,105 @@
+"""city.json -> the MML document nightglyders2.html (+ the list of files to pack)"""
+import json, math, re, os
+ROOT = "/home/claude/ng/"
+C = json.load(open(ROOT + "meshy/city.json"))
+v1 = open(ROOT + "nightglyders_src.html").read()
+world = open(ROOT + "scripts/world2.js").read()
+
+F = []
+def fi(n):
+    if n not in F: F.append(n)
+    return F.index(n)
+def flat(t): return [round(v, 3) for lvl in t for v in lvl]
+def Rm_y(a, v):
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); return [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]
+def Rm_z(a, v):
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); return [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]]
+
+L_NAT = 1.904
+S, L, POD, H, CR = [], [], [], [], []
+INTERIOR_TAGS = {"cot", "hearth", "flora", "critter"}
+def zone_of(it):
+    if it.get("zone") == "c": return 2
+    t0 = it["t"][0]
+    if it.get("tag") in INTERIOR_TAGS and math.hypot(t0[0], t0[2]) < 40 and abs(t0[1]) < 4: return 1
+    if it.get("tag") == "bridge" and t0[1] > 10: return 1
+    return 0
+for it in C["items"]:
+    tag, f = it.get("tag"), it["f"]
+    z = zone_of(it)
+    if tag == "limb":
+        if len(it["t"]) == 1:
+            t0 = it["t"][0]; mid = [round(t0[0], 2), round(t0[1] + 0.77 * t0[7], 2), round(t0[2], 2)]
+        else:
+            t0, t1 = it["t"]
+            mid = Rm_y(t0[4], Rm_z(t0[5], [-0.5 * L_NAT * t1[6], 0, 0]))
+            mid = [round(t0[0] + mid[0], 2), round(t0[1] + mid[1], 2), round(t0[2] + mid[2], 2)]
+        k = max(0, min(12, round(mid[1] / 24)))
+        L.append([fi(f), fi(it["lit"]), flat(it["t"]), fi(it["col"]), k, mid]); continue
+    if tag == "pod":
+        POD.append([flat(it["t"])]); continue
+    if tag == "hearth":
+        t = it["t"][0]; H.append([t[0], t[1], t[2], t[6], z]); continue
+    if tag == "critter":
+        t = it["t"][0]; CR.append([t[0], t[1], t[2], t[4], t[6], z]); continue
+    col = it.get("col")
+    if not col and tag not in ("trunk", "doorframe") and os.path.exists(ROOT + "meshy/v3/" + f + "_col.glb"): col = f + "_col"
+    S.append([fi(f), z, flat(it["t"]), fi(col) if col else -1])
+
+D = C["decks"]; EL = C["elev"]
+stops = []
+for k, (name, y) in enumerate(EL["stops"]):
+    az = EL["door_az"][k]
+    gate = None
+    if name in ("hearth", "village"):
+        gate = [EL["s"] * 0.66 + 0.7 + 0.77 * 2.2, 2.1, 2.2]       # pad pivot (outer face), centre height, scale
+    a = math.radians(az + 16); r = 7.5
+    call = [round(r * math.cos(a), 2), round(y + 5.2, 2), round(r * math.sin(a), 2)]
+    zn = 2 if name == "cave" else 1
+    stops.append([name, round(y, 2), az, gate, call, zn])
+POD_S = EL["s"]
+E = {"s": POD_S, "floor": round(EL["floor"], 3), "stops": stops, "lid": {"y": round(0.4 - 0.77 * 4.2, 2), "s": 4.2, "slide": -9.0}}
+A = C["arena"]; A = dict(A); A["r"] = 27.0; A["perch_r"] = 2.2
+AMB = [[0, 2, 160], [120, 2, 40], [-120, 2, 40], [0, D[1] + 2, 0], [0, D[2] + 2, 0], [0, C["crown_floor"] + 2, 0], [0, -105, 30]]
+M = [[round(a, 1), round(r * 0 + 70 + (k % 5) * 18, 1), round(y, 1), round(40 + k * 3.7, 1), round(s, 2)] for k, (a, r, y, s) in enumerate(C["moths"])]
+for k, m in enumerate(M): m[2] = round(12 + (k * 23) % 230, 1)
+import sys; sys.argv = ["x"]
+_c = {}; exec(open(ROOT + "scripts/city.py").read().split('if __name__')[0], _c)
+HOST_Y = round(_c["ground"](22, 318), 2)
+EDGE_Y = 0.0
+CO = [fi("trunk_col")]
+DATA = {"F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
+        "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
+
+# ------------------------------------------------------------------ assemble the document from v1's core + the new world
+core = v1[v1.index('<m-group id="root"></m-group>'):v1.index("  function buildWorld() {")]
+tail = "})();\n</script>\n"
+core = core.replace('const VER = "?v=1";', 'const VER = "?v=7";')
+core = core.replace("""  const PLAZA = 48;                    // the plaza (top of the hill) above the ground
+  const SPOTS = { here: { x: 0, y: PLAZA, z: -146 }, show: { x: 0, y: PLAZA + 1, z: -340 } };""",
+"""  const SPOTS = { here: { x: 0, y: EDGE_Y, z: -322 }, show: { x: 0, y: EDGE_Y, z: -1100 } };   // the island's front edge sits at the placement spot""")
+core = core.replace('model("ng_floatlamp", S3(1.2), placer);', 'model("seed_lantern", Object.assign({ y: 3.6 }, S3(1.6)), placer);')
+# no primitives anywhere: drop the cube/cylinder helpers (colliders are invisible copies of real models)
+core = re.sub(r"  const solid = .*?\n", "", core)
+core = re.sub(r"  const HIT = .*?\n", "", core)
+core = re.sub(r"  const hitBox = .*?\n", "", core)
+core = core.replace('if (n.tagName.toLowerCase() !== "m-model") { n.setAttribute("color", "#ff00ff"); n.setAttribute("opacity", "0.35"); } ', "")
+core = core.replace("EDGE_Y", str(EDGE_Y))
+core = core.replace('const D = /*DATA*/null;', 'const D = ' + json.dumps(DATA, separators=(",", ":")) + ';')
+core = core.replace('"BUILT - THE GLYDERHEART IS UP. ROOST RUSH: play (crews) then start"', '"BUILT - THE NIGHTGLYDER TREE IS UP. ROOST RUSH: play (crews) then start"')
+# colliders: NO visible="false" (Otherside then never loads them = nothing solid); the _col files carry a fully see-through
+# material instead. "pads" swaps them to pink see-through copies (_colv) so you can check where they are.
+core = core.replace('''  const colModel = (file, attrs, parent) => { const n = el("m-model", Object.assign({ src: url(file), collide: "true", "cast-shadows": "false" }, SHOW_PADS ? {} : { visible: "false" }, attrs || {}), parent); COLS.push(n); return n; };''',
+'''  const colModel = (file, attrs, parent) => { const n = el("m-model", Object.assign({ src: url(SHOW_PADS ? file + "v" : file), collide: "true", "cast-shadows": "false" }, attrs || {}), parent); n._f = file; COLS.push(n); return n; };''')
+core = re.sub(r'    if \(cmd === "pads"\) \{.*?\n', '    if (cmd === "pads") { SHOW_PADS = !SHOW_PADS; COLS.forEach((n) => n.setAttribute("src", url(SHOW_PADS ? n._f + "v" : n._f))); hostMsg("COLLIDERS " + (SHOW_PADS ? "SHOWN (PINK)" : "HIDDEN")); return; }\n', core)
+assert 'visible: "false" }, attrs' not in core and 'n._f + "v"' in core
+assert "m-cube" not in core and "m-cylinder" not in core and "m-cube" not in world and "m-cylinder" not in world and "m-sphere" not in world
+
+HEAD = open(ROOT + "scripts/header2.txt").read()
+doc = HEAD + core + world + tail
+open(ROOT + "nightglyders2.html", "w").write(doc)
+extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
+         "hearth", "bark_critter", "pod_house", "elevator_pod", "elevator_pod_col", "glow_pad", "glow_pad_col", "glow_pad_lit", "lily_floor", "lily_floor_col", "giant_shroom", "giant_shroom_col", "roost_perch", "roost_perch_lit", "roost_perch_col", "shelf_fungus", "shelf_fungus_col", "cave_wall", "cave_wall_col", "elevator_gate_col", "hearth_col", "bark_critter_col", "pod_house_col"]
+words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream".split()] + ["wd_d%d" % d for d in range(10)]
+json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))
+print("doc", len(doc) // 1024, "KB; files", len(set(F + extra + words)), "; statics", len(S), "limbs", len(L), "pods", len(POD))

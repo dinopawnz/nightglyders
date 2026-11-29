@@ -1,0 +1,41 @@
+<!--
+  ==============================================================================================================================
+  NIGHTGLYDERS - THE NIGHTGLYDER TREE + THE HOLLOW (Roost Rush)   v2   -  Otherside MML
+  ==============================================================================================================================
+  A colossal glowing world-tree (about 330 m tall) on a floating island under its own night sky. Every visible thing is a GLB
+  made for this build (Meshy: trunk, crown, boughs, canopy, decks, treehouse pods, the lodge, hammock cots, rope bridges,
+  lanterns, the seed-pod elevator, hearths, moths, critters, lily pads, mushroom roosts). NO PRIMITIVES AT ALL: every collider
+  is an invisible copy of a real model (SHOW_PADS = true or the "pads" command shows them).
+  Models + sounds load from BASE (meshopt + gzip .glb.gz; bump VER after re-uploading anything).
+
+  PLACEMENT: place the document where the island's FRONT EDGE should be. The lantern path runs from there to the tree's gate.
+    * THE ISLAND     giant glowing mushroom groves, plants, critters (click one), the lantern path, the title.
+    * THE TREE       a hollow trunk with arched windows, great surface roots, boughs spreading 140 m, a canopy 450 m wide.
+    * ROOT HALL      inside the gate: hearths, hammock cots, the elevator.
+    * THE ELEVATOR   a woven seed pod up the hollow heart: The Hollow (cave) - Root Hall - Hearth Ring - Glyder Village.
+                     Click a hanging lantern beside the shaft to call it; inside, click a floor's name.
+                     Rope bridges cross the hollow trunk from the shaft to the doorways of the decks.
+    * HEARTH RING    (82 m) a deck round the trunk: rows of hammock cots, hearths.
+    * GLYDER VILLAGE (160 m) a deck with a meeting hall; treehouse pods hang under the boughs all round.
+    * THE CROWN      (239 m) the Glyder Lodge in the bowl of the crown - reached by the GLYDE ROUTE.
+    * THE GLYDE ROUTE  three pairs of giant branches: walk up one, hop onto the branch that dips down beside its tip, walk up that
+                     one to the next deck. EVERY branch on the tree LIGHTS UP when you touch it, plays a note (higher up = higher
+                     note) and lets a few glowing moths fly. Click a hearth's fire: the whole tree sings, crown to roots.
+    * THE HOLLOW     the cave inside the island. Take the pod down, cross the rope bridges to ROOST RUSH on the lily pads over the
+                     glowing basin. Fall in? The spiral root stair climbs back out.
+
+  ROOST RUSH (the cave game): crews stand on the lily pads. While the music plays, glyde around. When it stops, a few LIT mushroom
+  roosts rise between the pads - get on one before the pads DROP into the basin. Anyone not on a lit roost falls (out).
+  Fewer roosts every round. The last crew with anyone standing wins (or the crew with the most standing after MAX_ROUNDS).
+
+  TEAMS - WHEN COMBINING WITH THE EVENT (same hook as Deep Freeze):
+    "play" opens crew picking by quarter of the arena (RED front-left, TEAL front-right, MUSTARD back-left, CREAM back-right;
+    front = toward the island's front edge). To use the event's own teams, fill G.rematch = { connectionId: crew } (or the
+    "teams {json}" command) and send "start". "rematch" = same crews again. Each player's crew shows as a coloured moth over them.
+
+  HOST: <HOST_CODE> <command> typed into the placer lantern (before build), the host mushroom at the island's front edge, or the
+  hidden m-prompt id "ng-host"; board group id "ng-remote" carries data-ack / data-game / data-players / data-out.
+    build | unbuild | play | start | stop | end | again | rematch | teams {json} | rounds <n> | music on|off|up|down | lite [on|off] |
+    show (the tree sings) | lift cave|roots|hearth|village | refresh | yard here|show | remote | pads (show colliders)
+  Messages OUT (data-out): {type:"result", game:"roostrush", rank:[crew...], crews:{...}}
+-->

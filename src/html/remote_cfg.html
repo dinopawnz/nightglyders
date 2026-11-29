@@ -1,0 +1,104 @@
+<script>
+/* NIGHTGLYDERS - host remote. Types "<PIN> <command>" into the tree's hidden host prompt (ng-host); the build answers on its
+   remote board (ng-remote), which only remotes ever receive (visible-to). PIN = HOST_CODE in nightglyders.html, 4593 unless you changed it.
+   LIVE BUILD: the document starts as a small glowing lantern (the placer). Press LIVE BUILD to raise the island and the tree. */
+(function () {
+  const { h, setText } = Remote;
+  const CREWS = [["red", "Red", "#e5533d", "front-left"], ["teal", "Teal", "#2fd3c8", "front-right"], ["mustard", "Mustard", "#e8b530", "back-left"], ["cream", "Cream", "#f3e6c8", "back-right"]];
+  const PH = { unbuilt: ["NOT BUILT", "bad"], idle: ["WAITING", "idle"], lobby: ["CREWS OPEN", "lobby"], ready: ["COUNTING IN", "count"], glyde: ["GLYDE! (MUSIC)", "play"],
+               find: ["FIND A ROOST!", "count"], drop: ["DROP!", "play"], results: ["RESULTS", "over"] };
+  const FLOOR = { cave: "The Hollow (cave + Roost Rush)", roots: "Root Hall (ground)", hearth: "Hearth Ring (82 m)", village: "Glyder Village (160 m)" };
+  const ui = {};
+  Remote.start({
+    key: "ng", title: "NightGlyders", doc: "nightglyders.html", boardId: "ng-remote", prefix: "ng", pin: "4593", mode: "prompt", promptId: "ng-host",
+    tag: "Host remote. Raise the tree, run Roost Rush, make the tree sing, drive the elevator - from anywhere.",
+    build(R) {
+      let p = R.panel(R.left, "Live build", "the tree starts as a glowing lantern (the placer)");
+      let g = R.grid(p);
+      ui.buildB = R.btn(g, "LIVE BUILD", "raise the island + the tree", () => R.say(ui.built ? "unbuild" : "build"),
+        { cls: "big1", confirm: () => (ui.built ? "Fold the whole tree back into the lantern? Roost Rush is reset and everyone on the island drops." : "") });
+      ui.buildNote = R.note(p, "");
+
+      p = R.panel(R.left, "Roost Rush", "the cave game - take the elevator down to The Hollow");
+      ui.phase = h("span", { class: "chip" }); ui.big = h("span", { class: "big" }); ui.what = h("span", { class: "note", style: { margin: 0 } });
+      p.append(h("div", { class: "statusline" }, ui.phase, ui.big, ui.what));
+      ui.crewBox = h("div", { class: "crews" }); p.append(ui.crewBox); ui.crewCells = {};
+      CREWS.forEach(([k, nm, c, side]) => {
+        const cnt = h("b", { text: "-" }), sub = h("div", { class: "n", text: side });
+        const box = h("div", { class: "crew", style: { borderLeftColor: c } }, h("div", { class: "nm", text: nm }), cnt, sub);
+        ui.crewBox.append(box); ui.crewCells[k] = { cnt, sub };
+      });
+      g = R.grid(p); g.style.marginTop = "10px";
+      R.btn(g, "OPEN CREWS", "players stand in their crew's quarter of the lily pads", () => R.say("play"), { cls: "b-sky big1", confirm: () => (["glyde", "find", "drop", "ready"].includes(ui.ph) ? "A game is running. Reset it and open crews again?" : "") });
+      ui.startB = R.btn(g, "START", "count in and start round 1", () => R.say("start"), { cls: "b-go big1" });
+      R.btn(g, "END NOW", "stop and show the results", () => R.say("end"), { cls: "b-warn", confirm: "End Roost Rush now and show the results?" });
+      R.btn(g, "REMATCH", "same crews again, starts by itself", () => R.say("rematch"), { cls: "b-go" });
+      R.btn(g, "STOP / RESET", "no results, back to waiting", () => R.say("stop"), { cls: "b-stop", confirm: "Stop Roost Rush with no results?" });
+      ui.rounds = R.stepper(p, "Max rounds", () => R.say("rounds " + Math.max(1, (ui.maxR || 10) - 1)), () => R.say("rounds " + Math.min(30, (ui.maxR || 10) + 1)));
+      R.note(p, [{ b: "How it plays: " }, "OPEN CREWS, then players stand on the lily pads in their crew's quarter (red front-left, teal front-right, mustard back-left, cream back-right; front = toward the elevator). A coloured moth flies over each player. ",
+        "START: while the music plays everyone glydes about; when it stops, a few LIT mushroom roosts rise between the pads - get on one before the pads DROP. Anyone not on a lit roost falls into the lily lake (out) and climbs back up the rope ramp. ",
+        "Fewer roosts every round. The last crew with anyone standing wins (or the most standing after the max rounds)."]);
+      ui.result = R.note(p, "");
+
+      p = R.panel(R.left, "Music", "Roost Rush music round the arena");
+      g = R.grid(p);
+      ui.musicB = R.btn(g, "MUSIC: ON", "plays during the GLYDE part", () => R.say("music " + (ui.music ? "off" : "on")), { cls: "b-sky" });
+      R.btn(g, "QUIETER", "", () => R.say("music down"), { cls: "b-sky" });
+      R.btn(g, "LOUDER", "", () => R.say("music up"), { cls: "b-sky" });
+
+      p = R.panel(R.left, "The tree", "the glowing branches");
+      g = R.grid(p);
+      R.btn(g, "THE TREE SINGS", "every branch lights from the crown down, the notes falling", () => R.say("show"), { cls: "b-go big1" });
+      ui.litNow = R.note(p, "");
+      R.note(p, "Every branch on the tree lights up and plays a note when someone touches it (higher branches play higher notes) and lets a few glowing moths fly. Players can also make the tree sing by clicking a hearth fire.");
+
+      p = R.panel(R.left, "The elevator", "the seed pod up the hollow heart of the trunk");
+      ui.liftNow = R.note(p, "");
+      g = R.grid(p);
+      Object.keys(FLOOR).forEach((k) => R.btn(g, FLOOR[k].split(" (")[0], FLOOR[k].includes("(") ? FLOOR[k].split(" (")[1].replace(")", "") : "", () => R.say("lift " + k), { cls: "b-sky" }));
+      R.note(p, "Players call the pod with the hanging lantern beside the shaft, and pick a floor by clicking its name inside the pod. The Glyder Lodge at the crown is reached by the glyde route (the branches).");
+
+      p = R.panel(R.left, "If people lag", "nobody loses progress");
+      g = R.grid(p);
+      ui.liteB = R.btn(g, "LITE MODE", "remove the circling moths", () => R.say(ui.lite ? "lite off" : "lite on"), { cls: "b-sky big1" });
+      R.btn(g, "REFRESH", "re-send the whole scene to everyone", () => R.say("refresh"), { cls: "b-warn big1" });
+      ui.padsB = R.btn(g, "SHOW COLLIDERS", "see the invisible floors in pink (to check them)", () => R.say("pads"), { cls: "b-sky" });
+
+      p = R.panel(R.right, "Where everyone is"); ui.where = R.stats(p, [["online", "Connected"], ["rooms", "Inside the trunk"], ["cave", "In the cave"], ["up", "Still in (Roost Rush)"]]);
+      p = R.panel(R.right, "Players"); ui.pp = p;
+      ui.pl = R.table(p, ["#", "Crew", "Status", "Safe rounds"], "Nobody in a crew yet.");
+    },
+    render(R) {
+      const G = R.data.game; if (!G) return;
+      ui.built = !!G.built; ui.lite = !!G.lite; ui.music = G.music !== false; ui.ph = G.ph; ui.maxR = G.maxRounds;
+      setText(ui.buildB.lab, G.built ? "LIVE BUILD: ON" : "LIVE BUILD: OFF");
+      setText(ui.buildB.sub, G.built ? "press to fold back into the lantern" : "press to raise the island + the tree");
+      ui.buildB.classList.toggle("build-on", !!G.built); ui.buildB.classList.toggle("build-off", !G.built);
+      setText(ui.buildNote, G.built ? "The tree is up." + (G.err ? "  (script note: " + G.err + ")" : "") : "Only the glowing lantern is in the world. Place it at the island's front edge, then press LIVE BUILD.");
+      const ph = PH[G.built ? G.ph : "unbuilt"] || [String(G.ph || "-").toUpperCase(), "idle"];
+      setText(ui.phase, ph[0]); ui.phase.className = "chip " + ph[1];
+      setText(ui.big, G.built && G.round ? G.round : ""); setText(ui.what, G.built && G.round ? "round of " + (G.maxRounds || "-") + "  -  " + (G.up || 0) + " still in" : "");
+      ui.rounds.set(G.maxRounds || "-");
+      CREWS.forEach(([k]) => {
+        const c = (G.crews || {})[k] || {}, cell = ui.crewCells[k];
+        if (G.ph === "lobby") { setText(cell.cnt, G.lobby ? G.lobby[k] || 0 : 0); setText(cell.sub, "standing in the quarter"); }
+        else { setText(cell.cnt, c.n ? c.up + " / " + c.n : "-"); setText(cell.sub, c.n ? "standing / played  -  " + (c.pts || 0) + " pts" : "not playing"); }
+      });
+      R.lit(ui.startB, G.ph === "lobby");
+      setText(ui.result, G.rank && G.ph === "results" ? "RESULT: " + G.rank.map((c, i) => (i + 1) + ". " + c.toUpperCase()).join("   ") : "");
+      setText(ui.musicB.lab, ui.music ? "MUSIC: ON" : "MUSIC: OFF"); R.lit(ui.musicB, ui.music);
+      setText(ui.litNow, G.built ? (G.lit || 0) + " branches lit right now" : "");
+      setText(ui.liftNow, G.built ? "The pod is " + (G.liftBusy ? "busy, last at: " : "at: ") + (FLOOR[G.elevator] || G.elevator || "-") : "");
+      setText(ui.liteB.lab, G.lite ? "LITE MODE: ON" : "LITE MODE: OFF"); R.lit(ui.liteB, !!G.lite);
+      const st = { online: G.online || 0, rooms: G.inRooms || 0, cave: G.inCave || 0, up: G.up || 0 };
+      for (const k in ui.where) setText(ui.where[k], st[k]);
+      const PA = R.data.players || [];
+      ui.pl.render(PA, (q) => q[0], () => { const r = { el: h("tr"), id: h("td", { class: "num" }), c: h("td"), s: h("td"), n: h("td", { class: "num" }) }; r.el.append(r.id, r.c, r.s, r.n); return r; },
+        (r, q) => { setText(r.id, "#" + q[0]); setText(r.c, (q[1] || "-").toUpperCase()); const cr = CREWS.find((x) => x[0] === q[1]); r.c.style.color = cr ? cr[2] : "";
+          setText(r.s, q[2] === "in" ? "STILL IN" : q[2] === "out" ? "OUT" : "picking"); setText(r.n, q[3] || 0); });
+    },
+  });
+})();
+</script>
+</body>
+</html>

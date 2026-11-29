@@ -1,0 +1,101 @@
+{
+ "trunk_base": {
+  "img": "01a206db-5344-7780-b405-7edbe03ab115",
+  "model": "01a206dd-e895-73b9-aa54-b2d7a60057ef"
+ },
+ "trunk_mid": {
+  "img": "01a206db-5408-719e-bf6a-3d636afb1a06",
+  "model": "01a206dd-e895-7569-94d9-869a656b0214"
+ },
+ "limb_fork": {
+  "img": "01a206db-5403-70ee-abe3-73329f4fe0ef",
+  "model": "01a206dd-e88e-71d4-98bb-896c350f7918"
+ },
+ "crown_fork": {
+  "img": "01a206db-5412-72fd-a079-e1a5768804a3",
+  "model": "01a206dd-e89b-76e0-b31f-92a3753740e0"
+ },
+ "canopy_cluster": {
+  "img": "01a206db-540e-7034-9788-57f698661de5",
+  "model": "01a206dd-e899-70e5-af29-93b25010a110"
+ },
+ "limb_long": {
+  "img": "01a206db-5407-73f6-99d2-7560dadf036b",
+  "model": "01a206dd-e895-77a8-9e48-3553eeb85c2d"
+ },
+ "hanging_tendrils": {
+  "img": "01a206db-97a0-72e1-8377-1f1467bbe0dd"
+ },
+ "root_arch": {
+  "img": "01a206db-982c-77e9-acf3-c03605baa117",
+  "model": "01a206dd-e88f-712c-a264-27bda7bd8438"
+ },
+ "great_hall": {
+  "img": "01a206db-98d7-75e3-945f-eea11d86ee61",
+  "model": "01a206dd-e88d-7061-8100-51e5a5c8d6d1"
+ },
+ "deck_crescent": {
+  "img": "01a206db-9891-74e6-9fb9-c02555a25ead",
+  "model": "01a206dd-e892-77b4-b440-75985312e30c"
+ },
+ "pod_house": {
+  "img": "01a206db-985d-717a-9c4f-e048bad0401e",
+  "model": "01a206dd-e88f-7433-81bf-755145db4267"
+ },
+ "hammock_cot": {
+  "img": "01a206db-99d8-7746-bccf-016ebf73bb46",
+  "model": "01a206df-7804-7156-93f0-dc99354d1c89"
+ },
+ "seed_lantern": {
+  "img": "01a206db-dcbe-7363-b253-d253a0fb7119",
+  "model": "01a206df-b8d3-75e7-8f9e-26dbe3141b4a"
+ },
+ "vine_bridge": {
+  "img": "01a206db-dcb8-7527-93c5-f805ed966a2c",
+  "model": "01a206df-9734-725a-b37e-d0b26e259fb8"
+ },
+ "elevator_pod": {
+  "img": "01a206db-dd01-73bb-96d5-3dcd07cab657",
+  "model": "01a206e0-17a8-753e-b2d3-8456021da56f"
+ },
+ "hearth": {
+  "img": "01a206db-dd1e-715a-8cf5-ad20a046f4d9",
+  "model": "01a206e0-3833-7566-8ceb-c58b317c4fa3"
+ },
+ "glow_moth": {
+  "img": "01a206db-df0f-7519-995b-5b5806422414",
+  "model": "01a206e0-59f9-77a9-bfba-43884a7f45f4"
+ },
+ "spiral_stair": {
+  "img": "01a206db-de2f-703a-b310-c0204b1c0c68",
+  "model": "01a206e0-5849-75a6-9a28-5f164af42ccf"
+ },
+ "seed_spirit": {
+  "img": "01a206dc-20d5-77d5-8c3c-002b612b58fa"
+ },
+ "bark_critter": {
+  "img": "01a206dc-2119-73a2-ba6d-83c0b59f9369",
+  "model": "01a206e0-7886-746c-ad07-2b43055c2ff3"
+ },
+ "roost_perch": {
+  "img": "01a206dc-2136-7538-8c5c-0a9a1072a248",
+  "model": "01a206e0-79ad-7730-be10-e116a283019d"
+ },
+ "glow_flora": {
+  "img": "01a206dc-2158-729e-92c3-9c264e8d09fb",
+  "model": "01a206e2-2585-7656-91a3-36f933633460"
+ },
+ "cave_wall": {
+  "img": "01a20939-0a96-70a0-bc7a-d6f05949c375"
+ },
+ "glow_pad": {
+  "img": "01a20939-0a99-75b7-b107-e3e1844a96bf",
+  "model": "01a20939-50f2-7599-bf77-278568ff9890"
+ },
+ "forest_floor": {
+  "img": "01a20939-0a9d-7764-9109-a7b3b893a766"
+ },
+ "shelf_fungus": {
+  "img": "01a20939-0a97-7145-a8aa-b01ff0fdf7fd"
+ }
+}

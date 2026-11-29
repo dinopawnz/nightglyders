@@ -1,0 +1,6 @@
+{
+ "forest_floor": {"prompt": "A wide flat circular island of mossy forest ground seen from a high angle: thick soft glowing moss, a few twisting roots across the surface, small clumps of glowing mushrooms and ferns near the rim, an irregular natural rocky rim with dark earth and hanging roots underneath. Very wide and flat, like a disc of land.", "poly": 40000, "tex": "4k"},
+ "glow_pad": {"prompt": "A giant round flat lily pad platform for standing on, slightly upturned wavy edges, glowing cyan veins radiating from the centre, soft violet surface, thick sturdy stem stub underneath.", "poly": 12000, "tex": "2k"},
+ "cave_wall": {"prompt": "A tall curved section of underground cavern wall, concave on the front, dark rock covered with hanging tree roots, glowing blue crystals and bioluminescent fungus, moss on ledges.", "poly": 40000, "tex": "4k"},
+ "shelf_fungus": {"prompt": "A cluster of three large flat bracket shelf fungi growing out of a piece of dark bark, wide flat tops you can stand on, glowing cyan and pink gills underneath, layered rings on top.", "poly": 15000, "tex": "2k"}
+}

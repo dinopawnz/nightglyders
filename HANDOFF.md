@@ -1,0 +1,291 @@
+# NightGlyders Hometree: handoff for the next AI
+
+Last updated: 2026-11-29. Current build: **v7** (commit af81b49 on `main`, plus the `src/` folder and this file).
+
+## 1. What this is
+
+This is an **MML build for Otherside (ODK)** made for the NightGlyders NFT collection.
+
+**The world:**
+- A floating island under a night sky.
+- A huge Pandora "Hometree"-style tree that works like a city in a tree:
+  - an elevator up the hollow trunk;
+  - treehouse pods, decks with beds and hearths, and a lodge in the crown.
+- Glide-able branches that light up when touched.
+- A cave under the island with the **Roost Rush** mini-game, which is played on perches that rise.
+- A host remote (`nightglyders_remote.html`), the same style as the user's "Spire" remote.
+
+**The user:**
+- On the OtherGames team.
+- Wants plain, non-technical explanations and the simplest steps.
+- Wants files delivered as chat attachments; don't save them to their computer.
+- Tests everything in Otherside and sends screenshots.
+
+**What the user cares about most:**
+1. **The branches.** NightGlyders must be able to stand on branches, jump from branch to branch, and glide around them. This is "the most important part".
+2. **Everything solid.** No walking through anything and no falling through floors. Floors must be flat and easy to walk on.
+3. **It must look polished.** No floating shards, no stretched textures, no ugly bits sticking out.
+4. **Test it yourself first.** Run lots of bots through the whole build before sending it.
+5. **NEW REQUEST (not started):** replace **all floors and walls** with our own hand-made models that look and feel better. Meshy should be used *only* for decoration and hero pieces. The user feels the build uses too much Meshy and looks wrong. See section 9.
+
+## 2. Where things are
+
+**GitHub:** `dinopawnz/nightglyders`, branch `main`.
+- Raw base URL used by the build: `https://raw.githubusercontent.com/dinopawnz/nightglyders/main/`
+- Repo root: the deliverables.
+  - `nightglyders.html`: the MML document the user places in Otherside.
+  - `nightglyders_remote.html`: the host remote.
+  - `*.glb.gz` models and `*.mp3` sounds.
+- `src/`: the whole build pipeline, copied from the working folder `/home/claude/ng`.
+  - `src/scripts`: every script.
+  - `src/test`: the jsdom page test.
+  - `src/data`: layout and measurement JSON, plus the Meshy thumbnails `*_thumb.png`.
+  - `src/data/v3`: per-model measurement JSON.
+  - `src/tex` and `src/texcache`: tiling textures.
+  - `src/fonts`: fonts.
+  - `src/html`: the v1 core page, the remote core and config, and `package.json`.
+
+**Not in the repo:**
+- The Meshy source models (about 1 GB; `cave_wall` alone is 121 MB, over GitHub's file limit).
+- The intermediate `meshy/v3/*_raw.glb` files.
+
+The Meshy task ids are in `src/data/ids.json`, so the models can be downloaded again from the Meshy API with the user's key.
+- **Never** write the key into a file. Pass it only as the `MESHY_KEY` environment variable.
+- Ask the user before spending any credits.
+- The user's API pool is tiny (about 21 credits). Their roughly 777 "agent" credits only work through the Meshy web agent in their Chrome.
+
+**Working folder layout** (`/home/claude/ng`, if the session still has it):
+
+| Folder | What's in it |
+|---|---|
+| `meshy/models` | Meshy originals |
+| `meshy/v3` | Prepared models: `X_raw.glb` is the intermediate, `X.glb` is the finished file, `X_col.glb` is the collider, `X.json` holds measurements |
+| `out2/` | Packed files to upload |
+| `prev3/` | Renders |
+
+To get the deliverable onto GitHub, copy `out2/*` into the repo and copy `nightglyders2.html` to `nightglyders.html`.
+
+## 3. How to build (order matters)
+
+All Blender scripts run with **`/home/claude/bvenv/bin/python`**. That is a Python with `bpy` and `mathutils` installed as modules, and each script does `import bpy` first. Plain `python3` is used for the rest.
+
+1. **Prepare a model:**
+   ```
+   prep2.py -- <src.glb> <out> <tris> <pivot> 0 atlas <texsize>
+   ```
+   or:
+   ```
+   prep2.py -- ... tile <tex> <proj> <sx> <sy> <sz> <tile_m> <emis>
+   ```
+   - Always pass `0` as the 5th argument (coltris). Anything else overwrites our hand-made colliders.
+   - Pivots, by model:
+
+     | Pivot | Models |
+     |---|---|
+     | `top` | canopy, pod, lantern |
+     | `base` | most models |
+     | `center` | bridge, moth |
+     | `+x` | limb_long |
+   - The modes:
+     - **atlas** keeps Meshy's own texture.
+     - **tile** swaps it for a repeating texture.
+2. **Finish the textures:**
+   ```
+   finish3.py name:mode:size[:lit]
+   ```
+   - The modes:
+     - **atlas**: Meshy texture plus a glow map (emissive).
+     - **tile**: repeating texture × vertex colours.
+     - **hybrid** (new): Meshy colours on the atlas UVs plus the tiling bark normal map on the tile UVs. Used for the giant pieces.
+   - `:lit` adds a `_lit` glowing copy. It is used for the branches, perches and pads that light up on touch.
+3. **Cut the doorways into the trunk visuals:**
+   ```
+   CUTDIR=/home/claude/ng/meshy/v3/ RAW=_raw SUFFIXES= cut_doors.py -- <name> <out> <y0> <sxz> <sy> <ry> '<doors json>'
+   ```
+   - It removes stray cutter faces that lie outside the wood (it keeps the original mesh in a BVH and tests each face against it).
+   - It gives the cut faces bark colour.
+   - Pieces: `trunk_base -6 130 70 0`, `trunk_mid 72 148 74 25`, `crown_fork 200 124 82 0`.
+4. **Layout:** `city.py` → `meshy/city.json`. It places everything (see section 4).
+5. **Trunk collider:** `trunk_proxy.py` → `trunk_col` plus `trunk_profile.json`.
+   - `city.py` reads `trunk_profile.json` and `trunk_proxy.py` reads `city.json`. Run them twice; the result settles.
+6. **Crown gate:** `scripts/rebuild_gate.sh` runs, in order:
+   - `city.py`
+   - `limb_cut.py`
+   - `finish3.py` on `limb_long_c`
+   - `trunk_proxy.py`
+   - the crown notch cut
+   - `finish3.py` on the crown
+   - `make_mml.py`
+7. **Other colliders:**
+   - `proxies.py`: branches, pads, mushrooms, decks, bridges, hall, elevator and hulls → `proxies.json` plus `X_col.glb`.
+   - `canopy_cap.py`: the leaf-top collider.
+   - `island_flatcol.py`: the flat island slab.
+   - `make_colliders.py -- name:tris:scale`: detailed pushed-out mesh colliders (root_arch, crown, hall).
+8. **Page:** `make_mml.py` → `nightglyders2.html`.
+   - Built from the v1 core (`nightglyders_src.html`), plus `header2.txt`, plus `world2.js`.
+   - `VER` is the cache buster, currently `?v=7`. Bump it every upload.
+9. **Pack:** `pack2.py` → `out2/`.
+   - Visuals: `gltfpack -c`, then gzip.
+   - Colliders: `-noq`, a see-through material, plus a pink `_colv` copy for the `pads` debug command.
+10. **Tests:**
+    - `cd test && node run_test2.js`: 23 page checks; all pass.
+    - `bvenv python scripts/sim.py`: the bot simulator (section 6).
+    - Use `BOTSONLY=1` for a fast bots-only run.
+
+## 4. Layout (`city.py`), the important numbers
+
+**The tree:** everything is centred at (0,0); MML y is up; the island top is at y=0.
+
+**Trunk stack (visual files are the cut `_d` versions):**
+
+| Piece | y | Size (width / height) | Turn |
+|---|---|---|---|
+| `trunk_base_d` | -6 | 130 / 70 | 0 |
+| `trunk_mid_d` | 72 | 148 / 74 | 25 |
+| `crown_fork_d` | 200 | 124 / 82 | 0 |
+
+**Floors:**
+- Deck heights `D = [0, 79.8, 159.5, 239.3]`; the crown floor (`CROWN_FLOOR`) is 239.3.
+- Decks sit in the middle of where the route branches arrive and leave:
+  - deck 1 at about 203°, the **Hearth** deck;
+  - deck 2 at about 325.3°, the **Village** deck (pods, beds).
+- Each deck has a doorway into the hollow trunk.
+- The front gate is at 77.5°, half-width 9 m, 18 m high.
+
+**Elevator:**
+- It runs up a shaft in the hollow trunk.
+- Stops: cave -110, Root Hall 0.4, Hearth 79.8, Village 159.5.
+- Rope bridges run from the pod to each doorway.
+
+**Glide routes** (the important part): 3 routes. Each one goes:
+1. up-branch out from a deck,
+2. a hop onto a small lily pad (`glow_pad`, scale 4.5),
+3. a hop onto a down-branch,
+4. along it to the next deck.
+
+- Solved by the pair solver in `city.py` so every gap is jumpable: jump about 1.6 m up and about 6 m/s run.
+- The last branch, `limb_long_c` (cut by a vertical plane in `limb_cut.py`), enters the crown through a **crown gate**: a notch in the crown rim, `crown_gate` in `city.json`, with the floor edge at radius 60.5.
+- Bots follow each branch's middle line (`path_up` / `path_dn` in `city.json`).
+
+**Decoration branches:**
+- 18 boughs: crown boughs, two low front boughs, village boughs.
+- The branch roll is kept within ±8° so each branch's flat top stays on top.
+
+**Leaf clusters:** `canopy_cluster` sits at bough tips and 78% of the way along. There is a filler ring on the roof, and chandeliers hang in the cave.
+
+**Cave:** lily floor at -110, giant mushrooms, cave wall, and the Roost Rush arena at -85.
+
+## 5. How "solid" works (Spire-style)
+
+**The critical Otherside rule:** a collider must **never** have `visible="false"`, or Otherside never loads it and nothing is solid. Instead, colliders carry a fully see-through material: alpha BLEND, colour [0,0,0,0].
+
+**How it is split:**
+- The visible Meshy models have **no** collision.
+- Clean, purpose-built invisible shapes do the work.
+
+| Thing | Solid shape |
+|---|---|
+| Branch | Flat-topped tube along its measured top (`proxies.json` "limb") |
+| Lily pad | Disk |
+| Mushroom | Cap + stalk |
+| Deck | Floor + rails |
+| Bridge | Planks + rails |
+| Elevator | Floor + waist-high wall + gate |
+| Small props | Convex hulls |
+| Leaf cluster | Height-field "leaf top" 1.6 m thick that follows the leaves from above. Tendrils under it are soft on purpose. |
+| Trunk | One world-space `trunk_col`: an outer bark shell and an inner hollow wall measured per 3.75° × 1.25 m cell (99th-percentile radius, never inside a bark knob), the doorway tunnels, the crown bowl floor and the crown mesh above the floor |
+| Island | One flat slab at y=0 with the shaft hole |
+
+**Doorway edges:** door holes in the shell are filled back in with bark-following wedges, so there is no slot beside a door.
+
+**The `pads` host command** swaps the colliders to pink see-through copies, so they can be checked in game.
+
+## 6. The bot tester (`scripts/sim.py`)
+
+It rebuilds the visible and solid scenes from the page's data and runs these checks:
+
+| Check | What it does |
+|---|---|
+| Floor | Visible surface vs solid floor from above, every 3 m |
+| Wall | Walks into visible things at body height |
+| Z-fighting | Looks for surfaces that flicker against each other |
+| **15 bots** | Island edge → gate → Root Hall → elevator; Root Hall loop; all 4 elevator stops; pod → bridge → doorway → each deck and around it; crown and lodge; cave → ramp → Roost Rush pads; **all 3 glide routes end to end**; **stand on every branch and walk each one trunk → tip** (24/24); **jump onto every risen Roost Rush perch** (16/16) |
+
+**Last full run (v7):**
+- All 15 bots pass.
+- Floor: 891 of 38,909 spots sink, mostly the lumpy leaf tops and the island's outer cliff.
+- Walls: 102 of 646 sideways hits are walk-through, mostly small bark knobs and grooves on the trunk and the lodge.
+- Z-fighting: 10 spots.
+
+## 7. What was fixed in this session (v5 → v7)
+
+**Branches and routes:**
+- Decks and doorways moved to the middle between the arriving and departing branches.
+- The crown gate was added so the last branch walks into the crown with no hump.
+- Lily pads made smaller so they don't sit on top of the branches.
+- The branch roll limited.
+
+**Trunk visuals:**
+- Doorways recut cleanly; stray cutter walls removed. A floating flat wall in front of a door and a pale box above the crown came from these stray faces.
+
+**Trunk collider:**
+- Measured from the *uncut* trunk, so the layout is stable.
+- The skin hugs the bark better.
+
+**Leaves:**
+- Leaf solids are now a "leaf top" instead of a big convex hull that blocked the branches.
+- The middle leaf clusters moved further out along each bough.
+
+**Textures (the user's polish request):**
+- Most models now use **Meshy's own full-res textures** (atlas mode), with much higher polygon budgets.
+  - Over-shrinking turned the leaves and tendrils into "floating shards"; that is fixed.
+  - The leaf cluster is now 45k triangles with a 4096 texture.
+- The giant trunk pieces, lily floor and cave wall use **hybrid** mode.
+- Side-by-side renders against the Meshy pictures matched.
+- **Warning:** the `polish_raw.py` "remove floating pieces" pass also removed real parts (the hammock's lantern, the flower bells). It was undone for those; don't use it blindly.
+
+**Size:** the packed download grew to about 125 MB because of the 4096 textures.
+
+## 8. Known issues and loose ends
+
+- **Trunk skin vs bark:** a few spots on the trunk and the lodge can be walked into. The trunk skin is about 1.5 m outside the bark on average in grooves, which is an invisible gap in places.
+- **Leaf tops:** about 2% of the leaf tops let you sink in slightly.
+- **Crown boughs:** they rise into the leaf roof. You walk 25 m or more out, then hop or glide onto the leaves.
+- **Island:** the outer cliff under the island edge is not solid; falling off the edge goes into the void.
+- **Branch texture:** the 140 m branches use a single 4096 atlas, so they are a bit soft up close.
+- **Size:** 125 MB is heavy. You could drop the `_lit` duplicate textures or use KTX2.
+- **`world2.js` lighting swap:** it hides the base model when the lit copy shows, to avoid flicker. Keep that behaviour.
+- **Remote:** unchanged since v4.
+  - PIN 4593.
+  - The host types "<PIN> <cmd>" into m-prompt `ng-host`.
+  - Commands: play/start/stop/end/again/rematch/teams/rounds/music/show/lite/refresh/lift/pads.
+
+## 9. NEXT TASK: replace all floors and walls with our own models
+
+**The user's words:** "change all our floors on this build and all our walls so they aren't meshy models but our own models that look and feel better… we should be using [Meshy] strictly as decoration and hero pieces."
+
+**What counts as a floor or wall today (Meshy visuals over invisible solid shapes):**
+- the island ground (`ng_island_out` / `ng_island_in`, from Meshy `forest_floor`);
+- the decks (`deck_crescent`);
+- the rope bridges (`vine_bridge`);
+- the lily pads (`glow_pad`);
+- the Roost Rush perches and pads;
+- the cave floor (`lily_floor`), cave walls (`cave_wall`) and mushrooms (`giant_shroom`);
+- the crown bowl floor and the hollow trunk's inner walls (part of the Meshy trunk models);
+- the doorway tunnels;
+- the elevator floor;
+- the Root Hall floor.
+
+**Suggested approach (like the Spire):**
+1. Generate our own clean meshes procedurally in Python/Blender. The visual and the solid shape should be the **same** geometry (or the visual = solid + small trim), so what you see is exactly what you stand on.
+   - Flat plank or stone decks with glowing inlay edges.
+   - Smooth bark-wood railings.
+   - Proper interior trunk walls: a clean cylinder-ish hollow with a bark texture.
+   - Clean tunnel arches.
+   - Flat island ground with a soft moss texture and a sculpted rim.
+   - Clean lily pads.
+   - Cave floor and walls.
+2. Use world-scale UVs (no stretching) and the existing tiling textures in `tex/` (bark, moss, rock, rings, glow colours). Match the palette: deep navy and purple wood, cyan and violet glow lines.
+3. Keep Meshy for the hero and decoration pieces: the trunk exterior, crown, branches, leaves, pods, lodge, hearth, beds, lanterns, critters, moths and flora.
+4. Re-run `sim.py` and get all bots passing again. Render previews and compare before sending.
+5. The user was asked (2026-11-29) whether the trunk exterior and branches should also be replaced. Check their answer in the chat.
