@@ -1,5 +1,5 @@
 // headless run of nightglyders2.html: build, branches light + sing, hearth, critters, elevator (lid, gates, panel), zones, Roost Rush
-const { JSDOM } = require("/home/claude/ng/node_modules/jsdom");
+const { JSDOM } = require("jsdom");
 const fs = require("fs");
 let html = fs.readFileSync("/home/claude/ng/nightglyders2.html", "utf8");
 html = html.replace("const GLYDE_MS = [11000, 19000], FIND_MS = [5200, 3200], EXIT_MS = 9000, CAP = 4;", "const GLYDE_MS = [1200, 1500], FIND_MS = [1500, 1200], EXIT_MS = 1500, CAP = 4;")
@@ -55,10 +55,10 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   check(all("m-attr-anim").some((a) => a.getAttribute("attr") === "y" && a.parentNode === crit[0].parentNode.parentNode), "critter hops (" + crit.length + " critters)");
   // ---- the elevator: parked at the Root Hall, lid open; call it to the village with the village lantern
   const T = window.__NG_TEST;
-  const pod = all("m-model").find((m) => srcIs(m, "elevator_pod")).parentNode.parentNode;
+  const pod = all("m-model").find((m) => srcIs(m, "elevator_pod_e")).parentNode.parentNode;
   const lanterns = all("m-model").filter((m) => srcIs(m, "seed_lantern") && m.parentNode.parentNode && m.getAttribute("sx") === "2");
   console.log("  call lanterns:", lanterns.length);
-  const gates = all("m-model[collide=true]").filter((m) => srcIs(m, "glow_pad_col") && m.getAttribute("rx") === "-90");
+  const gates = all("m-model[collide=true]").filter((m) => srcIs(m, "own_pad_col") && m.getAttribute("rx") === "-90");
   check(gates.length === 2, "landing shields: " + gates.length + " at y " + gates.map((g) => g.getAttribute("y")).join(","));
   const vil = lanterns.find((m) => +m.parentNode.getAttribute("y") > 150); ev(vil, "click", { connectionId: 2 });
   await sleep(1300);
@@ -88,7 +88,7 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
     await sleep(100);
     spots.forEach(([x, z], i) => pos(i + 1, x, CF + 0.9, z));
     if (/ROOST RUSH RESULT/.test(acks().join("\n"))) break;
-    const lit = all("m-model").filter((m) => srcIs(m, "roost_perch_lit")).map((m) => m.parentNode);
+    const lit = all("m-model").filter((m) => srcIs(m, "own_perch_lit")).map((m) => m.parentNode);
     if (lit.length && !lit[0]._done) {
       lit.forEach((g) => (g._done = true)); rounds++;
       const pad = lit[0].querySelector("m-model[collide=true]");

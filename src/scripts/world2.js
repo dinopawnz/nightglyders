@@ -163,7 +163,7 @@
     // ---------------------------------------------------------------- THE ELEVATOR: a woven seed pod up the hollow heart of the trunk
     const EV = D.E, STOPS = EV.stops.map((s) => s[1]), PODY = (k) => STOPS[k] - EV.floor;
     const POD = el("m-group", { y: PODY(1) }, STAGE), TURN = el("m-group", { ry: 90 - EV.stops[1][2] }, POD);
-    model("elevator_pod", S3(EV.s), TURN);
+    model("elevator_pod_e", S3(EV.s), TURN); model("own_pod_floor", S3(EV.s), TURN);     // (our own floor in the Meshy pod shell)
     colModel("elevator_pod_col", Object.assign({ "collision-interval": 100 }, S3(EV.s)), TURN);
     // the pod's door: a second pod shell turned round and a little smaller closes the doorway while it rides
     const podGate = colModel("elevator_gate_col", Object.assign({ y: -60 }, S3(EV.s)), TURN);
@@ -175,13 +175,13 @@
     // lily pad that slides aside when the pod comes through; a lantern at every landing calls the pod
     const LAND = EV.stops.map(([name, y, az, gate, call, zn], k) => {
       let g = null;
-      if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("glow_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
+      if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("own_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
       const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)), lm = model("seed_lantern", S3(2.0), lg);
       on(lm, "click", (e) => request(k, e.detail && e.detail.connectionId));
       return { name, y, gate: g, gy: gate ? gate[1] : 0, lg, glow: null };
     });
     const LID = el("m-group", { y: EV.lid.y }, STAGE), LIDX = el("m-group", { z: 0 }, LID);
-    model("glow_pad", S3(EV.lid.s), LIDX); colModel("glow_pad_col", Object.assign({ "collision-interval": 150 }, S3(EV.lid.s)), LIDX);
+    model("own_pad", S3(EV.lid.s), LIDX); colModel("own_pad_col", Object.assign({ "collision-interval": 150 }, S3(EV.lid.s)), LIDX);
     let lidOpen = false;
     function lid(open) { if (open === lidOpen) return; lidOpen = open; glide(LIDX, "z", open ? 0 : EV.lid.slide, open ? EV.lid.slide : 0, 2200, "easeInOutSine"); }
     const ROOTS = EV.stops.findIndex((s) => s[0] === "roots");
@@ -241,12 +241,12 @@
     const PADY = CF - A.pad_top * A.pad_s;
     const PET = A.petals.map(([x, z, a]) => {
       const g = el("m-group", { x: x - AC[0], y: PADY, z: z - AC[1], ry: a }, ARENA);
-      model("glow_pad", S3(A.pad_s), g);
-      return { g, col: colModel("glow_pad_col", S3(A.pad_s), g) };
+      model("own_pad", S3(A.pad_s), g);
+      return { g, col: colModel("own_pad_col", S3(A.pad_s), g) };
     });
     const PERCH_LO = CF - A.perch_top * A.perch_s - 9, PERCH_HI = CF + 1.2 - A.perch_top * A.perch_s;
     const PERCH = A.perches.map(([x, z], i) => {
-      const g = el("m-group", { x: x - AC[0], y: PERCH_LO, z: z - AC[1], ry: i * 47 }, ARENA); const base = model("roost_perch", S3(A.perch_s), g);
+      const g = el("m-group", { x: x - AC[0], y: PERCH_LO, z: z - AC[1], ry: i * 47 }, ARENA); const base = model("own_perch", S3(A.perch_s), g);
       return { i, x, z, g, base, lit: null, pad: null, up: false };
     });
     // the boards over the arena (four faces): a word + a number
@@ -272,13 +272,13 @@
 
     function perchUp(pc, lit) {
       pc.up = true; glide(pc.g, "y", PERCH_LO, PERCH_HI, 1500, "easeOutBack");
-      if (lit) { pc.lit = model("roost_perch_lit", S3(A.perch_s), pc.g); pc.base.setAttribute("visible", "false");
-        pc.pad = colModel("roost_perch_col", Object.assign({ "collision-interval": 100 }, S3(A.perch_s)), pc.g);
+      if (lit) { pc.lit = model("own_perch_lit", S3(A.perch_s), pc.g); pc.base.setAttribute("visible", "false");
+        pc.pad = colModel("own_perch_col", Object.assign({ "collision-interval": 100 }, S3(A.perch_s)), pc.g);
         on(pc.pad, "collisionstart", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return; const q = e.detail.position;
           if (q && typeof q.y === "number" && q.y < CAP_TOP * 0.8) return;          // touching the stalk is not roosting
           const p = pl(id); p.perch.set(pc.i, (p.perch.get(pc.i) || 0) + 1); p.roosted = now(); });
         on(pc.pad, "collisionend", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return; const p = pl(id); const n = (p.perch.get(pc.i) || 0) - 1; if (n > 0) p.perch.set(pc.i, n); else p.perch.delete(pc.i); p.roosted = now(); }); }
-      else pc.pad = colModel("roost_perch_col", S3(A.perch_s), pc.g);
+      else pc.pad = colModel("own_perch_col", S3(A.perch_s), pc.g);
     }
     function perchDown(pc) {
       if (!pc.up) return; pc.up = false; glide(pc.g, "y", PERCH_HI, PERCH_LO, 1800, "easeInCubic");
@@ -391,7 +391,7 @@
 
     // ---------------------------------------------------------------- the host mushroom at the island's front edge (unlabelled)
     { const hp = el("m-prompt", Object.assign({ message: "Host code + command", placeholder: "code + command" }, D.hostAt), STAGE);
-      model("roost_perch", S3(0.8), hp); on(hp, "prompt", (e) => command(e.detail && e.detail.value, e.detail && e.detail.connectionId)); }
+      model("own_perch", S3(0.8), hp); on(hp, "prompt", (e) => command(e.detail && e.detail.value, e.detail && e.detail.connectionId)); }
 
     // ---------------------------------------------------------------- HOST COMMANDS
     function cmd(c, parts) {

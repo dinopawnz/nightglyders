@@ -12,7 +12,10 @@ def brentq(f, a, b):
         return xs[int(np.argmin(np.abs(ys)))]
 
 PREP = "/home/claude/ng/meshy/prep/"
-PROF = json.load(open(PREP + "profiles.json"))
+# (meshy/prep is not in the repo: when it is missing, the trunk's median bark radius comes from meshy/r_out_samples.json,
+#  measured back out of the v7 layout at every height the layout asks about, and the branch length is the v7 one)
+PROF = json.load(open(PREP + "profiles.json")) if os.path.exists(PREP + "profiles.json") else None
+_ROS = json.load(open("/home/claude/ng/meshy/r_out_samples.json")) if PROF is None else None
 def verts(n):
     g = pygltflib.GLTF2().load(PREP + n + ".glb"); blob = g.binary_blob(); out = []
     for m in g.meshes:
@@ -49,7 +52,7 @@ STACK = [  # name, y0, sxz, sy, ry
     ("trunk_mid", 72.0, 148, 74, 25),
     ("crown_fork", 200.0, 124, 82, CROWN_RY),
 ]
-CUT = {"trunk_base": "trunk_base_d", "trunk_mid": "trunk_mid_d", "crown_fork": "crown_fork_d"}
+CUT = {"trunk_base": "trunk_base_e", "trunk_mid": "trunk_mid_e", "crown_fork": "crown_fork_e"}     # (_e: our cleaned copies, own_trunk_clean.py)
 for n, y0, sxz, sy, ry in STACK:
     f = CUT.get(n, n)
     put(f, T(0, y0, 0, ry=ry, sx=sxz, sy=sy, sz=sxz), tag="trunk")
@@ -57,6 +60,10 @@ CROWN_FLOOR = 200.0 + 0.479 * 82
 
 def r_out(y):
     """median outer bark radius at height y (the piece that covers y; top-most wins)"""
+    if PROF is None:
+        for yy, rr in _ROS:
+            if abs(yy - y) < 0.002: return rr
+        return float(np.interp(y, [a for a, b in _ROS], [b for a, b in _ROS]))
     best = None
     for n, y0, sxz, sy, ry in STACK:
         rows = PROF[n]; hi = rows[-1][0]
@@ -67,8 +74,8 @@ def r_out(y):
     return best if best is not None else 30.0
 
 # ---------------------------------------------------------------- limb geometry (native limb_long: pivot at base, extends to -x)
-LV = verts("limb_long")
-L_NAT = -LV[:, 0].min()
+LV = verts("limb_long") if os.path.exists(PREP + "limb_long.glb") else None
+L_NAT = -LV[:, 0].min() if LV is not None else 1.904155
 _LP = np.array(json.load(open("/home/claude/ng/meshy/v3/proxies.json"))["limb"])     # the walkable branch: [x, cy, cz, h, w]
 def limb_section(u):
     """the WALKABLE top of the branch (its solid shape): top height above the axis / half width / lateral centre at fraction u"""
@@ -172,7 +179,7 @@ for k in range(NPAIR):
     # a glowing lily pad grows between the two branches at the hop: step up onto it, then onto the next branch
     hx, hz = (r["hop"][0] + r["hop_dn"][0]) / 2, (r["hop"][2] + r["hop_dn"][2]) / 2
     ps = 4.5; top = (r["hop_top"] + r["dn_top"]) / 2      # small: it sits in the gap and must not overlap the branches
-    put("glow_pad", T(hx, top - 0.77 * ps, hz, ry=r["az_up"], s=ps), tag="limb", role=f"pad{k}", col="glow_pad_col", lit="glow_pad_lit")
+    put("own_pad", T(hx, top - 0.77 * ps, hz, ry=r["az_up"], s=ps), tag="limb", role=f"pad{k}", col="own_pad_col", lit="own_pad_lit")
     az = r["az_dn"] + 118.0
 
 # ---------------------------------------------------------------- decoration: boughs, canopy, roots
@@ -182,7 +189,41 @@ cr = next(st for st in STACK if st[0] == "crown_fork")
 def crown_pt(p):
     v = Rm(cr[4], "y") @ (np.array(p) * [cr[2], cr[3], cr[2]]); return v + [0, cr[1], 0]
 tips = []
+_WALLG = None
+def unpoke(P, az, beta, roll, sl, st, margin=0.6, shorten=True):
+    """v8: a decoration bough's root end must stay inside the bark, never poke into OUR hollow (own_hollow_profile.json) where
+    it shows as a floating shard.  Slide the bough outward along its own axis until every vertex is behind the wall, and
+    shorten it by the same amount so the tip (and its leaves) stays where it was.  Returns (P, sl, slide in m)."""
+    global _WALLG
+    if _WALLG is None:
+        sys.path.insert(0, "/home/claude/ng/scripts"); from own_common import wall_grid, HY
+        g = pygltflib.GLTF2().load("/home/claude/ng/meshy/v3/limb_long.glb"); blob = g.binary_blob(); vs = []
+        for n in g.nodes:           # (the prepared limb_long: native frame, pivot at the base, extends to -x; dequantising node)
+            if n.mesh is None: continue
+            for pr in g.meshes[n.mesh].primitives:
+                a = g.accessors[pr.attributes.POSITION]; bv = g.bufferViews[a.bufferView]
+                v = np.frombuffer(blob, np.float32, a.count * 3, (bv.byteOffset or 0) + (a.byteOffset or 0)).reshape(-1, 3).astype(float)
+                assert not n.rotation and not n.matrix
+                vs.append(v * (n.scale or [1, 1, 1]) + (n.translation or [0, 0, 0]))
+        _WALLG = (wall_grid, HY, np.vstack(vs))
+    wall_grid, HY, LVU = _WALLG
+    P = np.array(P, float); out = limb_world(P, az, beta, [-1.0, 0, 0], 1, 1) - P; out /= np.linalg.norm(out)
+    R = Rm(180 - az, "y") @ Rm(-beta, "z") @ Rm(roll, "x")
+    slid = 0.0
+    for _ in range(8):
+        W = P + (R @ (LVU * [sl, st, st]).T).T
+        ok = (W[:, 1] > HY[0]) & (W[:, 1] < CROWN_FLOOR - 0.3)
+        if not ok.any(): break
+        r = np.hypot(W[ok, 0], W[ok, 2]); a = np.degrees(np.arctan2(W[ok, 2], W[ok, 0])) % 360
+        d = float((wall_grid(a, W[ok, 1]) - r).max())
+        if d < -0.3: break
+        s = d + margin; P = P + out * s; slid += s
+        if shorten: sl = sl - s / L_NAT
+    return P, sl, slid
+UNPOKED = []
 def bough(P, az, beta, sl, st, roll=0.0, f="limb_long", canopy=None, role="bough"):
+    P0 = np.array(P, float); P, sl, slid = unpoke(P, az, beta, roll, sl, st, shorten=canopy is not None)   # leafy: keep the tip
+    if slid > 0: UNPOKED.append((role, np.round(P0, 1).tolist(), round(slid, 1)))
     it = put(f, *limb_xf(P, az, beta, roll, sl, st), tag="limb", role=role, col=f + "_col", lit=f + "_lit")
     tip = limb_world(P, az, beta, [-L_NAT * 0.97, 0, 0], sl, st)
     mid = limb_world(P, az, beta, [-L_NAT * 0.78, 0, 0], sl, st)     # far enough out that the bough is walkable up to its leaves
@@ -214,8 +255,16 @@ def clear(az, y):
         d = abs((az - a + 180) % 360 - 180)
         if d < 30 and abs(y - h) < 55: return False
     return True
+def clearance(az, y):
+    c = 180.0
+    for a, h in DOOR_AZ:
+        if abs(y - h) < 45: c = min(c, abs((az - a + 180) % 360 - 180))
+    for a, h in route_dirs:
+        if abs(y - h) < 55: c = min(c, abs((az - a + 180) % 360 - 180))
+    return c
+NOTCLEAR = []
 mid_boughs = []
-for y, az0 in ((104, 20), (126, 150), (148, 260), (170, 95), (186, 330), (118, 300)):
+for y, az0 in ((104, 20), (126, 150), (148, 200), (170, 95), (186, 330), (118, 300)):     # v8: 260 -> 200 deg (260-15 all ran under the village deck or route branch)
     for tr in range(6):
         az = az0 + tr * 23
         if clear(az, y + 15): break
@@ -254,15 +303,16 @@ for i in range(9):
 DOORS = [(DECK_AZ[0], D[1]), (DECK_AZ[1], D[2])]
 assert all(abs(a - b[1]) < 0.5 for a, b in zip((D[1], D[2]), DOOR_AZ))          # (azimuth, floor) of the trunk doorways (cut by cut_doors.py)
 DECK_C = (-0.021, 0.407); DECK_PHI = -85.0; DECK_FLOOR = 0.762
-def deck(A, floor_y, s=110.0, sy=5.2):
-    th = DECK_PHI - A
-    c = Rm(th, "y") @ np.array([DECK_C[0] * s, 0, DECK_C[1] * s])
-    return put("deck_crescent", T(-c[0], floor_y - DECK_FLOOR * sy, -c[2], ry=th, sx=s, sy=sy, sz=s), tag="deck", col="deck_crescent_col")
+def deck(k, A, floor_y):
+    """OUR OWN deck (own_deck.py builds it in the deck's frame: trunk centre at the origin, its doorway along +x, floor at 0)"""
+    return put("own_deck%d" % k, T(0, floor_y, 0, ry=-A), tag="deck", col="own_deck%d_col" % k)
 def polar(az, r, y): a = math.radians(az); return [r * math.cos(a), y, r * math.sin(a)]
-deck(DECK_AZ[0], D[1]); deck(DECK_AZ[1], D[2])
-for A, y in DOORS:
-    p = polar(A, r_out(y) + 1.5, y - 1.0)
-    put("root_arch", T(*p, ry=-90 - A, sx=19, sy=19, sz=16), tag="doorframe")
+deck(1, DECK_AZ[0], D[1]); deck(2, DECK_AZ[1], D[2])
+# OUR OWN walls inside the trunk: the smooth hollow wall + Root Hall floor + crown bowl floor, and the doorway tunnels
+# (own_hollow.py / own_tunnel.py build them in world space; they replace the Meshy cut faces and the root_arch door frames)
+put("own_hollow", T(), tag="trunk", col="own_hollow_col")
+for k in (1, 2): put("own_tunnel%d" % k, T(), tag="tunnel", col="own_tunnel%d_col" % k)
+put("own_tunnel_gate", T(), tag="tunnel", col="own_tunnel_gate_col")
 
 # the elevator: a woven seed pod up the hollow heart of the trunk
 POD_S = 5.0
@@ -277,7 +327,7 @@ for k, (A, y) in enumerate(DOORS, start=1):
     r0, r1 = POD_S * 0.67 + 0.02, max(r_out(y) - 4, r_in + 2.0)   # pod floor edge -> well into the doorway tunnel: no gaps
     L = r1 - r0; mid = (r0 + r1) / 2
     p = polar(A, mid, y + 0.212 * 4.0 + 0.04)       # vine_bridge deck sits 0.212*sy below its pivot
-    bridges_in.append(put("vine_bridge", T(*p, ry=-A, sx=L / 1.9, sy=4.0, sz=6.5), tag="bridge", col="vine_bridge_col"))
+    bridges_in.append(put("own_bridge%d" % k, T(), tag="bridge", col="own_bridge%d_col" % k))     # OUR OWN (own_small.py, world space)
 
 rngd = np.random.default_rng(11)
 def on_deck(A, y, r, f, s, ry=None, **kw):
@@ -334,11 +384,10 @@ for A, y in ((DECK_AZ[0] + 50, D[1]), (DECK_AZ[1] + 70, D[2]), (DECK_AZ[1] - 55,
     on_deck(A, y, r_out(y) + 12, "bark_critter", 1.2, ry=rngd.uniform(0, 360), tag="critter")
 
 # ---------------------------------------------------------------- the floating island + THE HOLLOW (the cave inside it)
-put("ng_island_out", T(), tag="island", col="ng_island_col")
-put("ng_island_in", T(), tag="cave", zone="c", col="ng_island_in_col")
+put("own_island", T(), tag="island", col="own_island_col")          # OUR OWN island + cave (own_island.py, world space)
+put("own_cave", T(), tag="cave", zone="c", col="own_cave_col")
 FLOOR = -110.0                               # the giant lily pad that floors THE HOLLOW (inside the island's cone)
 LILY_S = 95.0
-put("lily_floor", T(0, FLOOR - 0.77 * LILY_S, 0, ry=20, s=LILY_S), tag="lily", zone="c", col="lily_floor_col")
 CF = -85.0                                   # Roost Rush arena floor (lily pads floating over the lily lake)
 ARENA_C = (0.0, 55.0)
 PAD_S = 9.0; PETAL_R = 17.0
@@ -353,7 +402,7 @@ arena["petals"] = petals; arena["perches"] = perches
 # a rope-bridge ramp from the lily lake up to the arena (also the way back after you fall)
 A0, A1 = np.array([70.0, FLOOR, -20.0]), np.array([17.7, CF, 37.3])
 d = A1 - A0; hl = math.hypot(d[0], d[2]); Lr = math.hypot(hl, d[1]); mid = (A0 + A1) / 2
-put("vine_bridge", T(mid[0], mid[1] + 0.212 * 4.0, mid[2], ry=math.degrees(math.atan2(-d[2], d[0])), rz=math.degrees(math.atan2(d[1], hl)), sx=Lr / 1.9, sy=4.0, sz=6.5), tag="bridge", zone="c", col="vine_bridge_col")
+put("own_bridge_ramp", T(), tag="bridge", zone="c", col="own_bridge_ramp_col")     # OUR OWN (own_small.py, world space)
 rngc = np.random.default_rng(5)
 for i in range(22):                          # glowing plants over the lily lake
     a = rngc.uniform(0, 360); r = rngc.uniform(12, 80)
@@ -363,9 +412,6 @@ for i in range(22):                          # glowing plants over the lily lake
 for i in range(6):
     a = i * 60 + 200
     put("giant_shroom", T(math.cos(math.radians(a)) * 62, FLOOR - 0.5, math.sin(math.radians(a)) * 62, ry=rngc.uniform(0, 360), s=rngc.uniform(6, 10)), tag="cavedecor", zone="c")
-for i in range(4):                           # root-and-fungus mounds close the lake round
-    a = i * 90 + 45
-    put("cave_wall", T(math.cos(math.radians(a)) * 84, FLOOR - 6, math.sin(math.radians(a)) * 84, ry=90 - a + 180, s=44), tag="cavedecor", zone="c")
 for i in range(8):                           # shelf fungi glowing on the cave mounds and the lily rim
     a = i * 45 + 20
     put("shelf_fungus", T(math.cos(math.radians(a)) * 70, FLOOR + rngc.uniform(2, 14), math.sin(math.radians(a)) * 70, ry=-a + 90 + 180, s=rngc.uniform(6, 10)), tag="cavedecor", zone="c")
@@ -420,3 +466,4 @@ if __name__ == "__main__":
         print({k: (np.round(v, 2).tolist() if isinstance(v, (list, np.ndarray)) else round(v, 2) if isinstance(v, float) else v) for k, v in r.items()})
     print("decks", [round(d, 1) for d in D], "gain", round(gain, 1), "limb len", round(L_NAT * LEN, 1))
     json.dump({"items": items, "decks": D, "deck_c": DECK_AZ, "route": route_specs, "elev": ELEV, "moths": MOTHS, "doors": DOORS, "crown_gate": [route_specs[-1]["az_dn"], CROWN_FLOOR, CROWN_MEET, route_specs[-1]["beta"], U_CUT], "crown_floor": CROWN_FLOOR, "arena": arena}, open("/home/claude/ng/meshy/city.json", "w"), default=float)
+print("UNPOKED", UNPOKED); print("NOTCLEAR", NOTCLEAR)

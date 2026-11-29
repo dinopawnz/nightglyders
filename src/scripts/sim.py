@@ -109,13 +109,13 @@ for x, y, z, s, zn in D["H"]: add_both("hearth", "hearth_col", S3M(x, y, z, s), 
 for x, y, z, ry, s, zn in D["C"]: add_both("bark_critter", "bark_critter_col", lvl_mat([x, y, z, 0, ry, 0, s, s, s]), "bark_critter")
 # the arena (floor up), lit roosts down
 PADY = A["cf"] - A["pad_top"] * A["pad_s"]
-for x, z, a in A["petals"]: add_both("glow_pad", "glow_pad_col", lvl_mat([x, PADY, z, 0, a, 0, A["pad_s"], A["pad_s"], A["pad_s"]]), "arena_pad")
+for x, z, a in A["petals"]: add_both("own_pad", "own_pad_col", lvl_mat([x, PADY, z, 0, a, 0, A["pad_s"], A["pad_s"], A["pad_s"]]), "arena_pad")
 # landing shields are in place (pod away), the lid is CLOSED (pod away from the Root Hall) unless a test moves the pod there
 SHIELD = {}
 for k, (name, y, az, gate, call, zn) in enumerate(E["stops"]):
     if gate:
         M = lvl_mat([0, y, 0, 0, 90 - az, 0, 1, 1, 1]) @ lvl_mat([0, gate[1], gate[0], -90, 0, 0, gate[2], gate[2], gate[2]])
-        SHIELD[k] = Scene(); SHIELD[k].add("glow_pad_col", M, "shield")
+        SHIELD[k] = Scene(); SHIELD[k].add("own_pad_col", M, "shield")
     VIS.add("seed_lantern", S3M(call[0], call[1], call[2], 2.0), "seed_lantern")
 VIS.build(); COL.build()
 for k in SHIELD: SHIELD[k].build()
@@ -124,7 +124,7 @@ def pod_scene(k):
     sc = Scene(); y = E["stops"][k][1] - E["floor"]; az = E["stops"][k][2]
     sc.add("elevator_pod_col", lvl_mat([0, y, 0, 0, 90 - az, 0, E["s"], E["s"], E["s"]]), "pod")
     return sc.build()
-LID = Scene(); LID.add("glow_pad_col", S3M(0, E["lid"]["y"], 0, E["lid"]["s"]), "lid"); LID.build()
+LID = Scene(); LID.add("own_pad_col", S3M(0, E["lid"]["y"], 0, E["lid"]["s"]), "lid"); LID.build()
 
 # ---------------------------------------------------------------- the character
 R_BODY, STEP, MAX_SLOPE = 0.4, 0.55, math.cos(math.radians(52))
@@ -158,7 +158,7 @@ class Bot:
             for hy in (STEP + 0.05, 1.0, 1.6):
                 h = first_hit(s.sc, s.p + [0, hy, 0], d, speed + R_BODY)
                 if h and h[1][1] < MAX_SLOPE: hit = h; break
-            if hit and hit[4] not in ("trunk_col", "ng_island_col", "ng_island_out") and not getattr(s, "strict", False):
+            if hit and hit[4] not in ("trunk_col", "ng_island_col", "ng_island_out", "own_island", "own_hollow", "own_tunnel1", "own_tunnel2", "own_tunnel_gate", "own_cave") and not getattr(s, "strict", False):
                 # a prop in the way (bed, lantern, hearth...): step round it like a player would
                 for turn in (35, -35, 70, -70, 100, -100):
                     c, si = math.cos(math.radians(turn)), math.sin(math.radians(turn))
@@ -240,7 +240,8 @@ def floor_check(step=3.0, half=360):
     return tot_fall, n
 
 # ---------------------------------------------------------------- 2) WALL CHECK (walk-through) at body height
-_TPF = json.load(open(ROOT + "meshy/v3/trunk_profile.json")); _PY = np.array(_TPF["Y"]); _PO = np.array(_TPF["outer"]); _PI = np.array(_TPF["inner"])
+_TPF = json.load(open(ROOT + "meshy/v3/trunk_profile.json")); _PY = np.array(_TPF["Y"]); _PO = np.array(_TPF["outer"])
+sys.path.insert(0, ROOT + "scripts"); from own_common import wall_grid as _wall          # OUR hollow wall (own_hollow.py)
 def wall_check(N=6000):
     print("WALL CHECK (walk into visible things at body height: %d rays)" % N)
     rng = np.random.default_rng(3); through = {}; hits = 0
@@ -251,7 +252,7 @@ def wall_check(N=6000):
         if g is None: continue
         # skip spots no player can reach: inside the trunk's solid wall (between its inner hollow and its outer bark)
         _i = int(np.argmin(np.abs(_PY - g[0][1]))); _j = int(round((math.degrees(a) % 360 - 1.875) / 3.75)) % 96
-        if g[0][1] < CITY["crown_floor"] - 0.5 and _PI[_i, _j] - 0.5 < r < _PO[_i, _j] + 0.5: continue
+        if g[0][1] < CITY["crown_floor"] - 0.5 and float(_wall(math.degrees(a) % 360, g[0][1])) - 0.5 < r < _PO[_i, _j] + 0.5: continue
         o = g[0] + [0, 1.0, 0]; d = rng.normal(size=3); d[1] = 0; d /= np.linalg.norm(d)
         v = VIS.ray(o, d, 30)
         if v is None: continue
@@ -386,7 +387,7 @@ def bots():
                 if first is None and out_of_bark: first = qi
                 continue
             if bb.on == "trunk_col" and not out_of_bark: continue
-            if first is None and bb.on in ("trunk_col", "deck_crescent"): continue     # still inside the bark / under the deck
+            if first is None and (bb.on in ("trunk_col", "own_hollow") or str(bb.on).startswith(("own_deck", "own_tunnel"))): continue     # still inside the bark / under the deck
             if bb.on in LEAF and -0.5 < bb.p[1] - q[1] < 4.0: leafy += 1; continue
             ok = False; why = "drop at %s landed on %s at y %.1f (branch top ~%.1f)" % (np.round(q, 1), bb.on, bb.p[1], q[1]); break
         if ok and first is None: ok = False; why = "never lands on the branch"
@@ -413,7 +414,7 @@ def bots():
     # h) ROOST RUSH: perches risen to the top, jump from a pad onto each perch and stand there
     PERCH_HI = A["cf"] + 1.2 - A["perch_top"] * A["perch_s"]
     PS = Scene()
-    for i, (x, z) in enumerate(A["perches"]): PS.add("roost_perch_col", lvl_mat([x, PERCH_HI, z, 0, i * 47, 0, A["perch_s"], A["perch_s"], A["perch_s"]]), "perch")
+    for i, (x, z) in enumerate(A["perches"]): PS.add("own_perch_col", lvl_mat([x, PERCH_HI, z, 0, i * 47, 0, A["perch_s"], A["perch_s"], A["perch_s"]]), "perch")
     PS.build(); okp = 0
     for i, (x, z) in enumerate(A["perches"]):
         tgt = np.array([x, A["cf"] + 1.2, z]); dvec = tgt - np.array([A["c"][0], A["cf"], A["c"][1]]); dvec[1] = 0; dvec /= np.linalg.norm(dvec)

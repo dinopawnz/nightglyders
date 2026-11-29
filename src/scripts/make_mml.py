@@ -67,14 +67,14 @@ import sys; sys.argv = ["x"]
 _c = {}; exec(open(ROOT + "scripts/city.py").read().split('if __name__')[0], _c)
 HOST_Y = round(_c["ground"](22, 318), 2)
 EDGE_Y = 0.0
-CO = [fi("trunk_col")]
+CO = [fi("own_trunk_col")]
 DATA = {"F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
         "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
 
 # ------------------------------------------------------------------ assemble the document from v1's core + the new world
 core = v1[v1.index('<m-group id="root"></m-group>'):v1.index("  function buildWorld() {")]
 tail = "})();\n</script>\n"
-core = core.replace('const VER = "?v=1";', 'const VER = "?v=7";')
+core = core.replace('const VER = "?v=1";', 'const VER = "?v=8";')
 core = core.replace("""  const PLAZA = 48;                    // the plaza (top of the hill) above the ground
   const SPOTS = { here: { x: 0, y: PLAZA, z: -146 }, show: { x: 0, y: PLAZA + 1, z: -340 } };""",
 """  const SPOTS = { here: { x: 0, y: EDGE_Y, z: -322 }, show: { x: 0, y: EDGE_Y, z: -1100 } };   // the island's front edge sits at the placement spot""")
@@ -99,7 +99,7 @@ HEAD = open(ROOT + "scripts/header2.txt").read()
 doc = HEAD + core + world + tail
 open(ROOT + "nightglyders2.html", "w").write(doc)
 extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
-         "hearth", "bark_critter", "pod_house", "elevator_pod", "elevator_pod_col", "glow_pad", "glow_pad_col", "glow_pad_lit", "lily_floor", "lily_floor_col", "giant_shroom", "giant_shroom_col", "roost_perch", "roost_perch_lit", "roost_perch_col", "shelf_fungus", "shelf_fungus_col", "cave_wall", "cave_wall_col", "elevator_gate_col", "hearth_col", "bark_critter_col", "pod_house_col"]
+         "hearth", "bark_critter", "pod_house", "elevator_pod_e", "elevator_pod_col", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "elevator_gate_col", "hearth_col", "bark_critter_col", "pod_house_col"]
 words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream".split()] + ["wd_d%d" % d for d in range(10)]
 json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))
 print("doc", len(doc) // 1024, "KB; files", len(set(F + extra + words)), "; statics", len(S), "limbs", len(L), "pods", len(POD))

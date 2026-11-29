@@ -1,6 +1,6 @@
 # NightGlyders Hometree: handoff for the next AI
 
-Last updated: 2026-11-29. Current build: **v7** (commit af81b49 on `main`, plus the `src/` folder and this file).
+Last updated: 2026-11-29 (afternoon). Current build: **v8** (`?v=8`): our own floors and walls are in, tested and shipped (section 9).
 
 ## 1. What this is
 
@@ -26,7 +26,7 @@ This is an **MML build for Otherside (ODK)** made for the NightGlyders NFT colle
 2. **Everything solid.** No walking through anything and no falling through floors. Floors must be flat and easy to walk on.
 3. **It must look polished.** No floating shards, no stretched textures, no ugly bits sticking out.
 4. **Test it yourself first.** Run lots of bots through the whole build before sending it.
-5. **NEW REQUEST (not started):** replace **all floors and walls** with our own hand-made models that look and feel better. Meshy should be used *only* for decoration and hero pieces. The user feels the build uses too much Meshy and looks wrong. See section 9.
+5. **DONE in v8:** all floors and walls are our own hand-made models; Meshy is only decoration and hero pieces. See section 9.
 
 ## 2. Where things are
 
@@ -246,21 +246,53 @@ It rebuilds the visible and solid scenes from the page's data and runs these che
 
 **Size:** the packed download grew to about 125 MB because of the 4096 textures.
 
+## 7b. What was done in v8 (our own floors and walls, then a polish pass)
+
+**Built** (scripts `src/scripts/own_*.py`, models `own_*`): decks (`own_deck1/2`), doorway tunnels (`own_tunnel1/2`, `own_tunnel_gate`),
+the inside of the trunk + Root Hall floor + crown bowl floor (`own_hollow`), rope bridges (`own_bridge1/2`, `own_bridge_ramp`),
+elevator floor (`own_pod_floor` inside Meshy `elevator_pod_e`), lily pads and Roost Rush perches (`own_pad`, `own_perch` + `_lit`),
+island + cliff (`own_island`), cave floor + walls (`own_cave`). Each solid shape is made from the same geometry as the visual.
+The Meshy trunk visuals are cleaned copies (`trunk_base_e`, `trunk_mid_e`, `crown_fork_e`, `own_trunk_clean.py`); the trunk collider is `own_trunk_col` (`own_trunkcol.py`).
+
+**Build order for our pieces:** `own_tex.py` → `own_hollow.py profile` (measures, then runs `knots`) → `own_trunk_clean.py` → `city.py` →
+`own_hollow.py build` → `own_tunnel.py` → `own_deck.py` → `own_small.py` → `own_island.py` → `own_trunkcol.py` → `make_mml.py` → `own_pack.py`.
+`own_render.py out.png "cam" "look" lens radius samples WxH` renders any view; with `DIAG="x,y;x,y"` it names what each pixel hits instead.
+
+**Polish fixes found by rendering:**
+- *Floating magenta shards inside the trunk.* Three causes, all fixed: (1) Meshy trunk triangles crossing or hugging our hollow wall —
+  `own_trunk_clean.py` now drops any face with a corner within 0.3 m in front of the wall (the outer bark is ≥ 2.5 m behind the wall, checked: no outer holes);
+  (2) flat Meshy crown bits lying on the crown floor (clean band raised to 0.8 m above the floor inside r 60.1);
+  (3) branch roots poking through the wall. Decoration boughs: `city.py unpoke()` slides each one out along its own line until its root is
+  behind the wall (leafy crown boughs are also shortened so the tip and leaves stay put; bare village boughs keep their length).
+  The one route branch that poked in (route 2's arriving branch, 7 m) is NOT moved (the jumps are solved): `own_hollow.py knots` bulges the
+  wall smoothly round it (a bark knot, y 132–168, az 223–298, up to 9.4 m). `own_hollow_profile_base.json` = measured wall, `own_hollow_profile.json` = with knots.
+- *Repeating glow grids.* The hollow wall used the bark's 9 m glow tile → now `bark_hollow` (plain bark colour `own_barkp_c` + big sparse vein map
+  `own_vein_e`, 30 m tile on UV set 2). Cave walls and island cliff → `rock_v` (`own_cvein_e`, 4096 px = 120 m tile on a seamless cylindrical UV 2).
+  Tunnel linings → `bark_plain` (no glow; the tunnels have their own cyan strips).
+- One village bough was squeezed under the village route branch and deck: its start direction moved 260° → 200° (`city.py`, the 148 m bough).
+
+**Last full run (v8):** 15/15 bots, 24/24 branches, 12/12 perches. Floor: 698 sink spots (none on our floors; leaves, branches, lodge).
+Walls: 91 walk-throughs (none on our walls; trunk exterior knobs, lodge, branches). Z-fighting: 1 (inside one Meshy branch). Packed total 111 MB (was 125);
+players download 34 MB of new files. Old Meshy floor/wall files (deck_crescent, lily_floor, cave_wall, ng_island_*, glow_pad, roost_perch, vine_bridge, *_d)
+are still in the repo so v7 keeps working; v8 does not load them.
+
 ## 8. Known issues and loose ends
 
 - **Trunk skin vs bark:** a few spots on the trunk and the lodge can be walked into. The trunk skin is about 1.5 m outside the bark on average in grooves, which is an invisible gap in places.
 - **Leaf tops:** about 2% of the leaf tops let you sink in slightly.
 - **Crown boughs:** they rise into the leaf roof. You walk 25 m or more out, then hop or glide onto the leaves.
-- **Island:** the outer cliff under the island edge is not solid; falling off the edge goes into the void.
+- **Island:** fixed in v8 — the cliff is solid rock now.
 - **Branch texture:** the 140 m branches use a single 4096 atlas, so they are a bit soft up close.
-- **Size:** 125 MB is heavy. You could drop the `_lit` duplicate textures or use KTX2.
+- **Size:** 111 MB in v8. You could still drop the `_lit` duplicate textures or use KTX2.
+- **Island bump:** one big Meshy `glow_flora` (scale 8.2, at -259,138) has a solid hull wider than the flower: 52 small invisible bumps beside it.
+- **The knot** in the hollow (section 7b) is large; if the user dislikes it, the alternative is a trimmed copy of `limb_long` for that one branch (~+14 MB).
 - **`world2.js` lighting swap:** it hides the base model when the lit copy shows, to avoid flicker. Keep that behaviour.
 - **Remote:** unchanged since v4.
   - PIN 4593.
   - The host types "<PIN> <cmd>" into m-prompt `ng-host`.
   - Commands: play/start/stop/end/again/rematch/teams/rounds/music/show/lite/refresh/lift/pads.
 
-## 9. NEXT TASK: replace all floors and walls with our own models (planned, not started)
+## 9. Our own floors and walls — DONE in v8 (the original plan, kept for reference; see 7b for what was built)
 
 **The user's words:** "change all our floors on this build and all our walls so they aren't meshy models but our own models that look and feel better… we should be using [Meshy] strictly as decoration and hero pieces."
 
