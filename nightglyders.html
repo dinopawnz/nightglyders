@@ -571,7 +571,7 @@
     function floorDrop(down) {
       floorDown = down;
       PET.forEach((pt, k) => later(k * 60, () => glide(pt.g, "y", down ? pt.y0 : pt.y0 - 16, down ? pt.y0 - 16 : pt.y0, down ? 1100 : 2600, down ? "easeInQuad" : "easeInOutSine")));
-      if (down) PET.forEach((pt) => pt.col.setAttribute("y", "-400"));
+      if (down) { PET.forEach((pt) => pt.col.setAttribute("y", "-400")); P.forEach((p) => (p.padN = 0)); }
       else later(2700, () => { if (!floorDown) PET.forEach((pt) => pt.col.setAttribute("y", "0")); });
     }
     function play() {
@@ -579,7 +579,7 @@
       G.ph = "lobby"; G.n++; G.round = 0; G.elim = []; G.crews = {}; G.pts = {}; G.result = null;
       P.forEach((p) => { p.st = "none"; p.crew = null; p.pick = null; p.perch.clear(); mark(p, null); sign(p, null); });
       boardWord("wd_crews"); boardNum(null);
-      return "ROOST RUSH - CREWS OPEN: STAND ON A COLOURED LILY PAD IN THE CAVE TO JOIN THAT CREW (RED, TEAL, MUSTARD OR CREAM - OR ANYWHERE IN ITS QUARTER). THEN start";
+      return "ROOST RUSH - CREWS OPEN: STAND ON A COLOURED LILY PAD IN THE CAVE TO JOIN THAT CREW (RED, TEAL, MUSTARD OR CREAM) - YOUR CREW MOTH APPEARS OVER YOUR HEAD. THEN start";
     }
     function start() {
       if (G.ph !== "lobby") return G.ph === "idle" ? "OPEN THE CREWS FIRST (play) - OR rematch" : "ALREADY RUNNING";
@@ -587,7 +587,8 @@
       P.forEach((p) => {
         let c = null;
         if (G.rematch) c = G.rematch[p.id] || null;
-        else if (p.t && now() - p.t < 4000 && inArena(p)) c = p.pick || crewOf(p.x, p.z);
+        else if (joined(p)) c = p.pick;
+        else if (p.t && now() - p.t < 4000 && inArena(p)) c = crewOf(p.x, p.z);
         if (!c) return;
         p.crew = c; p.st = "in"; G.crews[c].push(p.id); mark(p, c); sign(p, "wd_" + c, 3000);
       });
@@ -665,11 +666,32 @@
       onPos(p) {
         if (G.ph !== "lobby") return;
         if (G.rematch) { const c = G.rematch[p.id]; if (c) mark(p, c); return; }
+        if (p.padN > 0) return;                                                      // standing on a pad: the pad decides
         if (inArena(p) && p.y > CF - 1) { const c = crewOf(p.x, p.z); if (c !== p.pick) { p.pick = c; mark(p, c); } }
-        else if (p.pick) { p.pick = null; mark(p, null); }
+        else if (p.pick && now() - (p.padT || 0) > 20000) { p.pick = null; mark(p, null); }
       },
     };
-    every(1000, () => { if (G.ph === "lobby") { const n = {}; CREWS.forEach((c) => (n[c] = 0)); P.forEach((p) => { if (p.pick && now() - p.t < 4000) n[p.pick]++; }); boardNum(CREWS.reduce((s, c) => s + n[c], 0)); G.lobby = n; } });
+    // v10: the LILY PADS THEMSELVES pick your crew (a touch, like the roosts) - no position tracking needed,
+    // and touching one when nothing is running opens the crews by itself. You hear a chime and see your crew over your head.
+    const joined = (p) => !!p.pick && ((p.t && now() - p.t < 4000 && inArena(p)) || p.padN > 0 || now() - (p.padT || 0) < 20000);
+    PET.forEach((pt) => {
+      pt.col.setAttribute("collision-interval", "100");
+      const wx = AC[0] + Number(pt.g.getAttribute("x")), wz = AC[1] + Number(pt.g.getAttribute("z"));
+      on(pt.col, "collisionstart", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined || REMOTES.has(id)) return;
+        const p = pl(id); p.padN = (p.padN || 0) + 1; p.padT = now();
+        if (G.ph === "idle" && !G.rematch) hostMsg(play());
+        if (G.ph !== "lobby") return;
+        if (G.rematch) { const c = G.rematch[p.id]; if (c) mark(p, c); return; }
+        const fresh = p.t && now() - p.t < 1500;
+        if (!fresh) { p.x = wx; p.y = CF; p.z = wz; moveMark(p); moveSign(p); }          // no live position: show it over the pad
+        const c = pt.crew || (fresh ? crewOf(p.x, p.z) : null);
+        if (!c || c === p.pick) return;
+        p.pick = c; mark(p, c); sign(p, "wd_" + c, 2500); sfx("ng_safe.mp3", wx, CF + 1, wz, 0.5);
+      });
+      on(pt.col, "collisionend", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return;
+        const p = pl(id); p.padN = Math.max(0, (p.padN || 0) - 1); p.padT = now(); });
+    });
+    every(1000, () => { if (G.ph === "lobby") { const n = {}; CREWS.forEach((c) => (n[c] = 0)); P.forEach((p) => { if (joined(p)) n[p.pick]++; }); boardNum(CREWS.reduce((s, c) => s + n[c], 0)); G.lobby = n; } });
 
     // ---------------------------------------------------------------- the host mushroom at the island's front edge (unlabelled)
     { const hp = el("m-prompt", Object.assign({ message: "Host code + command", placeholder: "code + command" }, D.hostAt), STAGE);

@@ -430,3 +430,10 @@ leaf tops, none on our floors); walk-throughs 39; flicker 1.  Pack 118 MB, 42 MB
 ### Rough effort
 - About 1 day of agent work.
 - Biggest risk: the island and cave (organic shapes) and getting the hollow wall to look good next to the Meshy exterior. Do the decks and tunnels first, since they are the most visible improvement.
+
+### 7d. v9.1 - the lily pads pick your crew themselves
+- In-game, standing on the crew pads did nothing. Picking relied only on the position probe, so the pads now count a touch
+  (collisionstart/collisionend on each pad collider, the same way the roosts already work).
+- Touching any pad while nothing is running opens the crews by itself (no `play` needed). A coloured pad sets that crew,
+  plays a chime, and shows the crew moth plus the crew word over your head. `start` counts anyone who touched a pad in the last 20 s.
+- No model changed, so VER stays ?v=9 and nothing is re-downloaded.
