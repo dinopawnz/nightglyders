@@ -513,8 +513,8 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
         ui.crewBox.append(box); ui.crewCells[k] = { cnt, sub };
       });
       g = R.grid(p); g.style.marginTop = "10px";
-      R.btn(g, "OPEN CREWS", "players stand in their crew's quarter of the lily pads", () => R.say("play"), { cls: "b-sky big1", confirm: () => (["glyde", "find", "drop", "ready"].includes(ui.ph) ? "A game is running. Reset it and open crews again?" : "") });
-      ui.startB = R.btn(g, "START", "count in and start round 1", () => R.say("start"), { cls: "b-go big1" });
+      R.btn(g, "OPEN CREWS", "optional - standing on a coloured lily pad opens crews by itself", () => R.say("play"), { cls: "b-sky big1", confirm: () => (["glyde", "find", "drop", "ready"].includes(ui.ph) ? "A game is running. Reset it and open crews again?" : "") });
+      ui.startB = R.btn(g, "START", "one press: opens crews if needed, counts everyone on the coloured pads, starts", () => R.say("start"), { cls: "b-go big1" });
       R.btn(g, "END NOW", "stop and show the results", () => R.say("end"), { cls: "b-warn", confirm: "End Roost Rush now and show the results?" });
       R.btn(g, "REMATCH", "same crews again, starts by itself", () => R.say("rematch"), { cls: "b-go" });
       R.btn(g, "STOP / RESET", "no results, back to waiting", () => R.say("stop"), { cls: "b-stop", confirm: "Stop Roost Rush with no results?" });

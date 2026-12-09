@@ -446,3 +446,155 @@ leaf tops, none on our floors); walk-throughs 39; flicker 1.  Pack 118 MB, 42 MB
   wd_call). Step on it (invisible box, same method) or click the sign and the pod comes. Ignored while the pod is already open there.
 - The panel inside the pod now reads bottom-to-top like the tree: The Hollow at the bottom, Glyder Village on top.
 - Only new file: wd_call.glb.gz (VER stays ?v=9).
+
+---------------------------------------------------------------------------------------------------------------------------------
+## 8. HANDOFF FOR THE NEXT AI (written 2026-12-08, end of v10.1) - READ THIS WHOLE SECTION FIRST
+
+The previous AI ran out of credits mid-task. Everything below is the complete to-do list, in the user's own words where possible, with
+status. Work through section 8.2 item by item. The user (Dinopawnz) tests in Otherside and sends screenshots; he wants PLAIN,
+non-technical explanations, the simplest steps, and files sent as chat attachments (nightglyders.html + preview pictures).
+
+### 8.0 Standing rules (never break these)
+- No primitives you can SEE. Every visual is a GLB model (Meshy hero pieces or our own Blender-built `own_*` models). Invisible
+  m-cube collision boxes (`pad()` helper, visible="false") and invisible click boxes (`hitBox()`, opacity 0) are allowed - the
+  Spire does the same. `make_mml.py` asserts only these two helpers create m-cubes.
+- Every collider must be a CLOSED, outward-facing solid (Otherside collision is one-sided; open sheets let you sink/fall through).
+  Build them with `scripts/own_solid.py` (see `scripts/own_cols.sh`, run it LAST) or write closed prisms directly (`own_lib.slab`).
+- Meshy: the key is ONLY ever passed as the env var MESHY_KEY, never written to a file. ASK THE USER BEFORE SPENDING ANY CREDITS.
+- User preferences (from his memory): visuals are top priority (WOW at first sight, "stunning, beautiful GLB models");
+  MML builds face the arrival point (front toward where players spawn); merge static props; meshopt+gzip; no hidden objects.
+- Elevator must behave like the Spire's (`spire_v3.html`, uploaded by the user earlier; world2.js has the port).
+- Host code is 4593 (HOST_CODE in nightglyders_src.html). The remote (`nightglyders_remote.html`) types it automatically.
+
+### 8.1 What exists now (v10.1, pushed)
+- v9 (see 7c): closed colliders everywhere, Spire elevator, walking line on branches, crew pads, riding moths, one ring per branch.
+- v10 (see 7e): crew lily pads detect players with invisible JOIN BOXES (collisionstart+collisionmove+collisionend); stepping on a
+  pad opens crews by itself; "Call the Lift" pad + floating sign at every landing (8 m out from the shaft; step on it or click the
+  words); lift panel ordered Hollow (bottom) ... Glyder Village (top). New file: wd_call.glb.gz.
+- v10.1 (this commit), all in `src/scripts/world2.js`:
+  - ROOST RUSH IS NOW MUSICAL CHAIRS. Before, anyone touching any lit roost was safe and Otherside avatars pass through each other,
+    so with gliding almost nobody ever got knocked out - the game was not really winnable/fun. Now each round there are
+    SEATS = floor(players x 0.75) (always at least one fewer than the players still up; alone: 1 seat). Seats are split over
+    K = ceil(seats/4) lit roosts. Each lit roost has an invisible touch box on its cap; the first players to land take its seats;
+    a full roost goes DARK (model swaps own_perch_lit -> own_perch). Hopping on the spot keeps your seat (1.5 s grace). At the drop
+    only seated players are safe. The board shows the number of seats.
+  - SOLO / ONE-CREW play: the game no longer "wins" instantly after round 1. With one crew (or one player) it keeps going until
+    everyone misses a roost or the max rounds; the find window shrinks 5.2 s -> 3.2 s over the rounds (score = rounds survived).
+    With 2+ crews it ends when one crew is left.
+  - START from the controller is ONE PRESS: if nothing is running it opens crews, waits 1.6 s, counts everyone standing on the
+    coloured pads (players standing still on a pad count too: `p.padAt`), and starts. The remote's START/OPEN CREWS hints updated.
+    (The user said: "i dont want to type a number into a mushroom to start a game. just let me do it from the controller." The
+    remote already had START; it types "4593 start" into the hidden prompt for you. Tell him: just press START on the remote.)
+  - Page test `src/test/run_test2_v10.js`: 40+ checks pass incl. pad picking with no position data, seats (8 up -> 2 roosts,
+    5 pile on one -> only 3 seated, roost goes dark -> "4 SAFE, 4 OUT"), solo run, call pads, panel order.
+  - NOT yet tried in Otherside: v10 pads/call pads, v10.1 seats. Ask the user to test them.
+
+### 8.2 THE FULL TO-DO LIST (everything the user asked for; status in brackets)
+From the v8 feedback (all done in v9/v10 - just keep them working; re-verify in Otherside screenshots):
+ 1. [done v9] Jump into the hearth bowl and onto the hammock cots.
+ 2. [done v9] First-floor (Root Hall) floor solid - no getting stuck / falling through; no z-fighting at the treehouse entrance.
+ 3. [done v9] Can't jump inside objects (all solids closed).
+ 4. [done v9] Lit branches: stand ON them, not inside; solid to walk on.
+ 5. [done v9] Holes in the outside of the tree (seeing inside) - closed with own_trunk_back lining.
+ 6. [done v9] Elevator copied from the Spire (no button spamming).
+ 7. [done v10] Roost Rush: how to start, team lily pads visible, pads actually detect players (v10 join boxes).
+ 8. [done v9] Cave pads z-fighting (pads at different heights).
+ 9. [done v9] Only ONE beautiful ring per branch, not 100.
+10. [done v9] Branches match what you see (no invisible walls; not longer than they look).
+11. [done v9] Ride the butterflies/moths: they come near branches; flat invisible back pad you can stand on.
+New in this session:
+12. [done v10] "fix the game so the pads actually detect players".
+13. [done v10] "a way to call the elevator if youre on a different floor than the elevator" -> call pads + signs on every landing.
+14. [done v10] "the elevator, the floors are backwards. glyder village should be on the top and the hollow should be on the bottom".
+15. [done v10.1] Start Roost Rush from the controller, no typing a code into the mushroom.
+16. [done v10.1, verify in-game] "is the game fun? did you check if its actually winnable by 1 player since everyone has the
+    ability to glide?" -> seats/musical chairs + solo mode (see 8.1). Consider also: tune SEATS ratio (0.75), FIND_MS, GLYDE_MS
+    after the user plays it; maybe a short "how to play" sign at the arena (GLB word models, see scripts/words3.py).
+17. [NOT DONE - IN DESIGN] THE CLIMB: "the center of the tree where we call the lift needs to have branches or rather ledges
+    around the interior of the trunk going all the way up so nightglyders can jump all the way up to the top of the tree and glyde
+    their way up ... we dont want it to be just an easy climb the stairs sort of thing ... a little challenging and fun ... not too
+    challenging ... players can glyde so just challenge their minds a little but make it so they can climb from floor to floor
+    without using the lift."  -> design + measurements in 8.3.
+18. [NOT DONE] TOP OF THE TREE IS UNREACHABLE: "I noticed that the top floor of the build actually has no way to actually get to it.
+    So there needs to be a way to arrive to that part of the tree." (The crown bowl / Glyder Lodge at y 239.28. In theory the last
+    glide route branch reaches the crown gate at az 29.47 r 60.5, but the user says there is no way up - treat it as unreachable.)
+    Solutions to build: the climb ending through a hatch in the crown floor (8.3), AND consider a 5th elevator stop "crown"
+    (the shaft would have to pass the crown floor; the Lodge stands over the centre - check), and/or fix the outside route.
+19. [NOT DONE] CAVE ACCESS WITHOUT THE ELEVATOR: "There also needs to be a way to arrive to the cave in the basement without
+    requiring an elevator." The cave (The Hollow, Roost Rush) is at cave floor y -110, arena floor CF -85 (arena centre (0,55),
+    r 27), lift stop az 90. Today ONLY the elevator reaches it. Ideas: a sinkhole/cave mouth on the island that you jump into and
+    GLIDE down into the cave (on-theme), plus a way back up (rope ramp from the lily lake exists: own_bridge_ramp from
+    [70,-110,-20] to [17.7,-85,37.3]); or a spiral tunnel/ramp from the Root Hall down. The elevator shaft itself is only ~3.4 m
+    radius (no room for ledges).
+20. [NOT DONE] A REAL TREEHOUSE AT THE TOP: "towards the top of the tree, we want there to be like an actual tree house like in this
+    image" (reference: src/climb/treehouse_reference.jpg - a multi-storey warm wooden treehouse village in a giant tree:
+    stacked houses with glowing windows, pagoda-like roofs, wraparound balconies with railings, many lanterns, rope bridges,
+    purple banners, a big glowing purple "NightGlyders" sign with the logo, waterfalls/cliffs and a sunset sky around).
+    "the top part of the tree has to have a beautiful tree house and maybe somehow needs to have a lighter theme than the rest of the
+    build. Kind of like the top of the tree house is closer to the sun and so its a little brighter" and "there needs to be a way to
+    see outwards and have a beautiful view of nightglyders gliding around and the butterflies and stuff like that".
+    Notes: the current crown has great_hall ("Glyder Lodge", Meshy, scale 22, at r 6 az 90 y 228.1) on a stone bowl floor
+    (own_hollow.py builds the floor, r 0-60.5, top 239.278, 1 m thick) inside crown_fork_e / canopy. Plan: a hero treehouse
+    (ask before Meshy credits! or build it procedurally in Blender with own_lib: plank/wood materials exist) with walkable
+    hand-made floors + closed colliders, open balconies/windows facing OUT over the glide routes and moth paths, warm golden palette
+    (light wood, gold lanterns, warm emissive), a brighter "golden hour" sky dome visible only up there (use a zone group with
+    visible-to, like ZONES.r / ZONES.c in world2.js), purple NightGlyders sign (wd_title exists). Keep triangle budget in mind
+    (Spire memory: ~1M triangle limit overall). The view: make sure canopy_cluster leaves don't block the outward view.
+21. [ongoing] Deliver: push to GitHub dinopawnz/nightglyders (branch main), send nightglyders.html + previews, plain explanation.
+
+### 8.3 THE CLIMB - everything measured so far (tools in src/climb/)
+Geometry of the hollow (surveyed with rays against the real colliders; raw data src/climb/survey.json.gz):
+- The trunk interior is ONE huge open column from the Root Hall floor (top y 0.4) up to a dome ceiling. Nothing inside it except
+  the elevator pod (radius 3.35 round the centre - keep everything at r > 5), the two rope bridges and a little wall decor.
+- Wall radius W(az, y): use `wall(az, y)` from scripts/own_common.py (reads meshy/v3/own_hollow_profile.json - the smoothed wall
+  own_hollow.glb is built from). Roughly: 35-39 m at y 0-50; 45-57 at 60-90 (bulge round the hearth doorway); 30-41 at 96-190
+  (pinch: r 33-34 at y 184 for az 60-130); bulges to 45-69 at y 200-224 (crown fork); then a dome closes inward from y ~224 to the
+  ceiling. Ceiling = underside of the crown floor at y 238.28 (flat for r < ~30 at az 60-150; elsewhere the dome is lower).
+  Crown floor top = 239.278 (city.json crown_floor).
+- Bridges (scripts/own_small.py `bridge()`): own_bridge1 at az 202.86, deck y 79.76, runs from r 3.37 to r1 = 57.64;
+  own_bridge2 at az 325.26, deck y 159.52, r 3.37 -> r1 36.68. Half width 2.0; SOLID RAIL WALLS 1.15 m high on both sides
+  the full length (so the climb must meet a bridge through a gap in the rail - add a side landing + rail gap in bridge(), rebuild
+  with own_small.py then own_cols.sh). Doorway tunnels own_tunnel1/2 at the bridge ends, mouth half width ~5-6 m.
+- Things on/near the wall: 11 big shelf_fungus decor (r ~46, y 100-190, scale 9-12, walkable colliders - could be rest stops);
+  'village' limb_long boughs rooted at r 37-49, y 104-189; Root Hall floor: hearths r 18 (az 200, 330), hammock cots r 30 every 32
+  deg from az 110, glow_flora r 32-36 every 30 deg, critters r 22-30; front gate tunnel at az ~77.5 (y 0-18). Call pads r 8.
+- Lodge (great_hall) footprint at floor level: r <= ~19-23 for az 70-160 (its underside hangs into the hollow at r < 16, y 229-238).
+- Jump model used everywhere (route solver city.py, sim.py): ~1.6 m jump height, ~6 m/s run. Planned limits: normal step rise
+  0.75-1.15 m with edge gap 0.6-2.4 m; "hard" rise <= 1.25 or gap <= 3.0 (rise <= 0.9); glide leaps: drop 1-3 m over 4-6 m gaps
+  (also doable as a plain running jump - glide only makes it easier); headroom: any two ledges that overlap in plan must be >= 3.0 m
+  apart vertically (2.35 m body + ~0.65 ledge thickness); every jump corridor must be clear of other ledges.
+- Design (agreed direction, not built): glowing shelf-fungus ledges (OUR OWN Blender mesh, ~200 tris each: moss/wood top, cyan
+  glow rim band, wood_dk sides, two stacked lips underneath with glow_violet undersides so you see the spiral glowing above you;
+  rest platforms violet rim, glide-leap take-off ledges gold rim) embedded >= 0.3 m into the wall, MERGED into one visual + one
+  closed collider per segment (own_climb1/2/3 + _col, closed prisms via own_lib.slab), placed as statics in the trunk zone
+  (ZONES.r) via make_mml.py like own_trunk_back.
+  Segment 1: Root Hall floor -> side landing on the Hearth bridge (arrive on side A, walk across the bridge, leave from side B).
+  Segment 2: Hearth bridge -> side landing on the Village bridge (same trick).
+  Segment 3: Village bridge -> wall ledges up to the pinch at y ~183 near az 95 -> THE HEARTROOT: a hanging root column
+  (radius ~1.3, bark) at (az 95, r 28.5) from y ~180 up through a round HATCH (radius ~3.4, concentric) in the crown floor,
+  ending as a stump ~2 m above the crown floor next to the Lodge. Shelves spiral round it (90 deg per step, ~1.05 m rise,
+  ~4.2 m per turn); the top 2-3 shelves sit inside the hatch's open ring so there is headroom; last step onto the floor (+0.5-1.3).
+  Variety/"challenge the mind": rest platforms every ~13-18 m, a hanging-root spiral in segments 1 and 2 too (leap from the wall
+  to a root, spiral up, leap back - roots hang from the dome, keep them away from bridge azimuths), glide leaps, a few deep/shallow
+  alternating ledges, a few higher-precision jumps. AVOID switchbacks that go back over the path just climbed (they always break
+  headroom at the turn - worked out in detail), and avoid long dead ends.
+- Cutting the hatch: own_hollow.py `build` is deterministic (re-run gave an identical file), so change the crown-floor annuli there
+  (cut a circle; shapely 2.2 is installed in bvenv - constrained_delaunay_triangles - floors use world-planar UVs) and add a collar
+  + glowing rim. WARNING: own_hollow.py build ALSO overwrites own_hollow_col.glb with an old open sheet - afterwards re-run the
+  own_hollow line of own_cols.sh (own_solid.py ... --tris 26000 --thick 1.5 --tmin 0.2) and ray-check the hole is open.
+- Validation plan: plan-view headroom/corridor checks with shapely, then rays against the real COL/VIS scenes (import scripts/sim.py
+  in bvenv: `from sim import COL, VIS, first_hit`; loading takes ~45 s), then bots: add the climb collider to sim.py and walk/jump
+  every step with Bot.walk_to / Bot.jump_to; render previews with own_render.py (it now also draws the call pads + signs).
+
+### 8.4 How to build / test / ship (working folder was /home/claude/ng = repo src/ + meshy/v3 models)
+- If /home/claude/ng is gone: recreate it from src/ (scripts, test, data -> meshy/, tex, fonts, html) and unpack the .glb.gz
+  models from the repo root into meshy/v3 (see sections 1-7). Tools: Blender-as-a-module python (`bvenv`, pip bpy) with pygltflib,
+  numpy, shapely; gltfpack; node + jsdom (test).
+- Page: `python3 scripts/make_mml.py` -> nightglyders2.html (core nightglyders_src.html + header2.txt + world2.js + data).
+  VER stays "?v=9" unless an existing file name must bust caches; new files just get new names.
+- Test: `node test/run_test2_v10.js` (needs out2/ for the "every model file is packed" check).
+- Colliders: `bash scripts/own_cols.sh` (LAST, after any script that writes models). Sim bots: `bvenv/bin/python scripts/sim.py`
+  (`quick`, or BOTSONLY=1).
+- Pack: `python3 scripts/own_pack.py` -> out2/ (unchanged files are copied byte-identical so players keep their cache). Copy the
+  changed out2 files + nightglyders2.html (as nightglyders.html) into the repo; commit; push; check a raw URL returns 200.
+- New word signs: scripts/words3.py (Cinzel gold words) -> glb/ then copy to meshy/v3, add to `words` in make_mml.py.

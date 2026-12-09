@@ -21,6 +21,12 @@ for x, z, ang in A["petals"]:      # (v9: crew pads on the diagonals, each pad a
 E = C["elev"]
 items.append(dict(f="elevator_pod", t=[[0, C["decks"][2] - E["floor"], 0, 0, 90 - E["door_az"][3], 0, E["s"], E["s"], E["s"]]]))
 items += [dict(f=n, t=[[0, 0, 0, 0, 0, 0, 1, 1, 1]]) for n in os.environ.get("EXTRA", "").split(",") if n]
+import re as _re                                                                                                 # v10 lift call pads + signs
+_D = json.loads(_re.search(r"const D = (\{.*?\});\n", open(ROOT + "nightglyders2.html").read()).group(1))
+for _n, _y, _az, _g, _c, _z in _D["E"]["stops"]:
+    _a = math.radians(_az); _x, _zz = 8.0 * math.cos(_a), 8.0 * math.sin(_a)
+    items.append(dict(f="own_pad_lit", t=[[_x, _y - 0.094, _zz, 0, 90 - _az, 0, 1, 0.2, 1]]))
+    items.append(dict(f="wd_call", t=[[_x, _y + 2.5, _zz, 0, 90 - _az, 0, 0.36, 0.36, 0.36]]))
 items += [dict(f=n, t=[[0, 0, 0, 0, 0, 0, 1, 1, 1]]) for n in C.get("ramps", []) + ["own_trunk_back"]]      # v9 world-space pieces
 if os.path.exists("/home/claude/ng/meshy/moth_rides.json"):                                                      # v9 riding moths (at their start)
     for R_, y_, per_, st_ in json.load(open("/home/claude/ng/meshy/moth_rides.json")):

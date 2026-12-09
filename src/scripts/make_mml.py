@@ -106,6 +106,6 @@ doc = HEAD + core + world + tail
 open(ROOT + "nightglyders2.html", "w").write(doc)
 extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
          "hearth", "bark_critter", "pod_house", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col", "pod_house_col"]
-words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream".split()] + ["wd_d%d" % d for d in range(10)]
+words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call".split()] + ["wd_d%d" % d for d in range(10)]
 json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))
 print("doc", len(doc) // 1024, "KB; files", len(set(F + extra + words)), "; statics", len(S), "limbs", len(L), "pods", len(POD))

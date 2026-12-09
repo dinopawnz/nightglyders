@@ -202,7 +202,7 @@
     // the panel inside: the floors' names - click one (a click box over each name)
     const PANEL = el("m-group", { y: EV.floor + 1.2, z: -EV.s * 0.42 }, TURN);
     EV.stops.forEach(([name], k) => {
-      const y = (EV.stops.length - 1 - k) * 0.55;
+      const y = k * 0.55;                                  // v10: the Hollow at the bottom, Glyder Village on top
       model("wd_" + name, Object.assign({ y, x: 0 }, S3(0.36)), PANEL);
       const hb = hitBox({ y, z: 0.05, width: 1.6, height: 0.5, depth: 0.25 }, PANEL);
       on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
@@ -210,13 +210,26 @@
     const hum = el("m-group", {}, POD);
     // landings: a lily-pad shield stands across the bridge end while the pod is away; the floor hole at the Root Hall is closed by a
     // lily pad that slides aside when the pod comes through; a lantern at every landing calls the pod (click box round it)
+    const CALL_R = 8.0;
+    // stepping on a call pad: only when the pod is somewhere else (or shut here) - people walking out of the pod don't hold it
+    function callFrom(k, id) { const l = LAND[k]; if (now() - l.callT < 2500) return; if (k === E.at && !E.busy && E.open) return;
+      if (E.busy && E.target === k) return; l.callT = now(); request(k, id); sfx("ng_tick.mp3", 0, STOPS[k] + 1, 0, 0.6); }
     const LAND = EV.stops.map(([name, y, az, gate, call, zn], k) => {
       let g = null;
       if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("own_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
       const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)); model("seed_lantern", S3(2.0), lg);
       const hb = hitBox({ y: -1.3, width: 2.2, height: 3.0, depth: 2.2 }, lg);
       on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
-      return { name, y, gate: g, gy: gate ? gate[1] : 0, lg, glow: null };
+      // v10: CALL PAD - a small glowing lily pad on the floor 8 m out from the lift with "Call the Lift" over it.
+      // Step on it (or click the words) and the pod comes to this floor. Detected Spire-style: an invisible box 6 cm proud of the pad.
+      const cv = el("m-group", { y, ry: 90 - az }, zoneGroup(zn)), cs = el("m-group", { y, ry: 90 - az }, STAGE);
+      model("own_pad_lit", { z: CALL_R, y: 0.06 - 0.154, sx: 1.25, sy: 0.2, sz: 1.25 }, cv);
+      const wb = el("m-group", { z: CALL_R, y: 2.5 }, cv); anim(wb, "y", 2.35, 2.65, 3200, { pingPong: true, easing: "easeInOutSine" }); model("wd_call", S3(0.36), wb);
+      const step = pad({ z: CALL_R, y: 0.06 - 0.15, width: 1.7, height: 0.3, depth: 1.7, "collision-interval": 90 }, cs);
+      const onStep = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number") return; callFrom(k, id); };
+      on(step, "collisionstart", onStep); on(step, "collisionmove", onStep);
+      on(hitBox({ z: CALL_R, y: 2.5, width: 2.4, height: 0.9, depth: 0.4 }, cs), "click", (e) => request(k, e.detail && e.detail.connectionId));
+      return { name, y, gate: g, gy: gate ? gate[1] : 0, lg, glow: null, callT: -1e9 };
     });
     const LID = el("m-group", { y: EV.lid.y }, STAGE), LIDX = el("m-group", { z: 0 }, LID);
     model("own_pad", S3(EV.lid.s), LIDX); colModel("own_pad_col", Object.assign({ "collision-interval": 150 }, S3(EV.lid.s)), LIDX);
@@ -312,7 +325,13 @@
       const y0 = PADY + (mid ? 0.12 : crew ? 0.06 : 0);
       const g = el("m-group", { x: dx, y: y0, z: dz, ry: a }, ARENA);
       model(crew ? "own_pad_" + crew : "own_pad", S3(A.pad_s), g);
-      return { g, y0, crew, col: colModel("own_pad_col", S3(A.pad_s), g) };
+      // v10: the JOIN BOXES (the Spire's team slab): three invisible boxes 8 cm proud of the pad's top, inside its round edge.
+      // Standing on them is what picks your crew - they fire every 90 ms while you stand there.
+      const TOP = A.pad_top * A.pad_s, R = 0.93 * A.pad_s, jg = el("m-group", { y: TOP + 0.08 - 0.15 }, g);
+      const join = [pad({ width: 1.414 * R * 0.98, height: 0.3, depth: 1.414 * R * 0.98 }, jg),
+        pad({ width: 1.78 * R, height: 0.3, depth: 0.9 * R }, jg), pad({ width: 0.9 * R, height: 0.3, depth: 1.78 * R }, jg)];
+      join.forEach((j) => j.setAttribute("collision-interval", "90"));
+      return { g, y0, crew, jg, join, col: colModel("own_pad_col", S3(A.pad_s), g) };
     });
     const PERCH_LO = CF - A.perch_top * A.perch_s - 9, PERCH_HI = CF + 1.2 - A.perch_top * A.perch_s;
     const PERCH = A.perches.map(([x, z], i) => {
@@ -340,42 +359,63 @@
     const crewAlive = (c) => (G.crews[c] || []).filter((id) => (P.get(id) || {}).st === "in").length;
     const CAP_TOP = A.perch_top * A.perch_s;
 
-    function perchUp(pc, lit) {
+    // v10 ROOST SEATS (musical chairs): every lit roost has a few SEATS. The first players to land on it take them (a touch box on its cap,
+    // Spire-style); when its seats are taken it goes DARK - find another. Hopping on the spot keeps your seat (1.5 s grace).
+    // At the drop only seated players are safe, so there are always fewer seats than players (gliding there fast is the skill).
+    function seatsTaken(pc) { const t = now(); let n = 0; pc.claims.forEach((c, id) => { const p = P.get(id); if (p && p.st === "in" && (!c.left || t - c.left < 1500)) n++; }); return n; }
+    function seatLook(pc) { if (!pc.lit) return; const full = seatsTaken(pc) >= pc.seats; if (full !== pc.full) { pc.full = full; pc.lit.setAttribute("src", url(full ? "own_perch" : "own_perch_lit")); if (full) sfx("ng_tick.mp3", pc.x, CF + 3, pc.z, 0.5); } }
+    function seated(pc) {   // ids holding this roost's seats right now (first come, first served)
+      const t = now(), L = [];
+      pc.claims.forEach((c, id) => { const p = P.get(id); if (p && p.st === "in" && (!c.left || t - c.left < 1000)) L.push([c.at, id]); });
+      return L.sort((a, b) => a[0] - b[0]).slice(0, pc.seats).map((x) => x[1]);
+    }
+    function perchUp(pc, lit, seats) {
       pc.up = true; glide(pc.g, "y", PERCH_LO, PERCH_HI, 1500, "easeOutBack");
       if (lit) { pc.lit = model("own_perch_lit", S3(A.perch_s), pc.g); pc.base.setAttribute("visible", "false");
-        pc.pad = colModel("own_perch_col", Object.assign({ "collision-interval": 100 }, S3(A.perch_s)), pc.g);
-        on(pc.pad, "collisionstart", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return; const q = e.detail.position;
-          if (q && typeof q.y === "number" && q.y < CAP_TOP * 0.8) return;          // touching the stalk is not roosting
-          const p = pl(id); p.perch.set(pc.i, (p.perch.get(pc.i) || 0) + 1); p.roosted = now(); });
-        on(pc.pad, "collisionend", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return; const p = pl(id); const n = (p.perch.get(pc.i) || 0) - 1; if (n > 0) p.perch.set(pc.i, n); else p.perch.delete(pc.i); p.roosted = now(); }); }
+        pc.seats = seats || CAP; pc.claims = new Map(); pc.full = false;
+        pc.pad = colModel("own_perch_col", S3(A.perch_s), pc.g);
+        const R = A.perch_r * 0.92, jg = el("m-group", { y: CAP_TOP + 0.06 - 0.15 }, pc.g);
+        pc.box = [pad({ width: 1.414 * R, height: 0.3, depth: 1.414 * R }, jg), pad({ width: 1.8 * R, height: 0.3, depth: 0.85 * R }, jg), pad({ width: 0.85 * R, height: 0.3, depth: 1.8 * R }, jg)];
+        pc.jg = jg;
+        const touch = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number") return;
+          const p = pl(id); if (p.st !== "in") return; const c = pc.claims.get(id);
+          if (!c || (c.left && now() - c.left > 1500)) pc.claims.set(id, { at: now(), left: 0 }); else c.left = 0;
+          p.perch.set(pc.i, 1); p.roosted = now(); seatLook(pc); };
+        const off = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number") return; const c = pc.claims.get(id); if (c) c.left = now();
+          const p = P.get(id); if (p) p.perch.delete(pc.i); later(1600, () => seatLook(pc)); seatLook(pc); };
+        pc.box.forEach((b) => { b.setAttribute("collision-interval", "90"); on(b, "collisionstart", touch); on(b, "collisionmove", touch); on(b, "collisionend", off); }); }
       else pc.pad = colModel("own_perch_col", S3(A.perch_s), pc.g);
     }
     function perchDown(pc) {
       if (!pc.up) return; pc.up = false; glide(pc.g, "y", PERCH_HI, PERCH_LO, 1800, "easeInCubic");
       if (pc.lit) { pc.lit.remove(); pc.lit = null; pc.base.removeAttribute("visible"); }
       if (pc.pad) { pc.pad.remove(); pc.pad = null; P.forEach((p) => p.perch.delete(pc.i)); }
+      if (pc.jg) { pc.jg.remove(); pc.jg = null; pc.box = null; } pc.claims = new Map(); pc.full = false;
     }
     let floorDown = false;
     function floorDrop(down) {
       floorDown = down;
       PET.forEach((pt, k) => later(k * 60, () => glide(pt.g, "y", down ? pt.y0 : pt.y0 - 16, down ? pt.y0 - 16 : pt.y0, down ? 1100 : 2600, down ? "easeInQuad" : "easeInOutSine")));
-      if (down) PET.forEach((pt) => pt.col.setAttribute("y", "-400"));
-      else later(2700, () => { if (!floorDown) PET.forEach((pt) => pt.col.setAttribute("y", "0")); });
+      if (down) { PET.forEach((pt) => { pt.col.setAttribute("y", "-400"); pt.jg.setAttribute("x", "9999"); }); P.forEach((p) => (p.padAt = -1)); }
+      else later(2700, () => { if (!floorDown) PET.forEach((pt) => { pt.col.setAttribute("y", "0"); pt.jg.setAttribute("x", "0"); }); });
     }
     function play() {
       stopGame(true);
       G.ph = "lobby"; G.n++; G.round = 0; G.elim = []; G.crews = {}; G.pts = {}; G.result = null;
       P.forEach((p) => { p.st = "none"; p.crew = null; p.pick = null; p.perch.clear(); mark(p, null); sign(p, null); });
       boardWord("wd_crews"); boardNum(null);
-      return "ROOST RUSH - CREWS OPEN: STAND ON A COLOURED LILY PAD IN THE CAVE TO JOIN THAT CREW (RED, TEAL, MUSTARD OR CREAM - OR ANYWHERE IN ITS QUARTER). THEN start";
+      return "ROOST RUSH - CREWS OPEN: STAND ON A COLOURED LILY PAD IN THE CAVE TO JOIN THAT CREW (RED, TEAL, MUSTARD OR CREAM) - YOUR CREW MOTH APPEARS OVER YOUR HEAD. THEN start";
     }
     function start() {
-      if (G.ph !== "lobby") return G.ph === "idle" ? "OPEN THE CREWS FIRST (play) - OR rematch" : "ALREADY RUNNING";
+      if (G.ph === "idle" && !G.rematch) { play(); phaseLater(1600, () => hostMsg(start())); return "OPENING CREWS - STARTING IN A MOMENT (STAND ON A COLOURED LILY PAD)"; }
+      if (G.ph !== "lobby") return "ALREADY RUNNING";
       CREWS.forEach((c) => { G.crews[c] = []; G.pts[c] = 0; });
       P.forEach((p) => {
         let c = null;
         if (G.rematch) c = G.rematch[p.id] || null;
-        else if (p.t && now() - p.t < 4000 && inArena(p)) c = p.pick || crewOf(p.x, p.z);
+        else if (joined(p)) c = p.pick;
+        else if (onPad(p) && p.padCrew) c = p.padCrew;                         // standing still on a crew pad since before the crews opened
+        else if (p.t && now() - p.t < 4000 && inArena(p)) c = crewOf(p.x, p.z);
         if (!c) return;
         p.crew = c; p.st = "in"; G.crews[c].push(p.id); mark(p, c); sign(p, "wd_" + c, 3000);
       });
@@ -398,20 +438,21 @@
     }
     function findPhase() {
       G.ph = "find"; musicOff();
-      const n = alive().length, K = clamp(Math.ceil(n * 0.72 / CAP), 1, PERCH.length);
+      // seats: always fewer than the players still up (a quarter go each round); alone, one seat and a shrinking clock
+      const n = alive().length, S = n <= 1 ? 1 : clamp(Math.floor(n * 0.75), 1, n - 1), K = clamp(Math.ceil(S / CAP), 1, PERCH.length);
       const order = PERCH.slice().sort(() => rnd() - 0.5).slice(0, K);
-      order.forEach((pc, i) => later(i * 70, () => { perchUp(pc, true); moths(pc.x, CF + 2, pc.z, 2); }));
-      boardWord("wd_find"); boardNum(K);
+      order.forEach((pc, i) => { const seats = Math.floor(S / K) + (i < S % K ? 1 : 0); later(i * 70, () => { perchUp(pc, true, seats); moths(pc.x, CF + 2, pc.z, 2); }); });
+      boardWord("wd_find"); boardNum(S);
       const W = Math.round(FIND_MS[0] + (FIND_MS[1] - FIND_MS[0]) * clamp((G.round - 1) / 6, 0, 1));
       for (let s = Math.ceil(W / 1000); s >= 1; s--) phaseLater(W - s * 1000, () => sfx("ng_tick.mp3", AC[0], CF + 10, AC[1], 0.7));
       phaseLater(W, dropPhase);
     }
     function dropPhase() {
       G.ph = "drop"; boardWord("wd_drop"); boardNum(null);
-      const lit = PERCH.filter((pc) => pc.lit);
-      const onRoost = (p) => p.perch.size > 0 || (p.t && now() - p.t < 1500 && p.y > CF + 0.9 && lit.some((pc) => Math.hypot(p.x - pc.x, p.z - pc.z) < A.perch_r));
+      const lit = PERCH.filter((pc) => pc.lit), SEAT = new Set();
+      lit.forEach((pc) => seated(pc).forEach((id) => SEAT.add(id)));
       const out = [], safe = [];
-      alive().forEach((p) => (onRoost(p) ? safe : out).push(p));
+      alive().forEach((p) => (SEAT.has(p.id) ? safe : out).push(p));
       floorDrop(true); sfx("ng_drop.mp3", AC[0], CF + 3, AC[1], 0.9);
       safe.forEach((p) => { p.safeN++; G.pts[p.crew] = (G.pts[p.crew] || 0) + 1; sign(p, "wd_safe", 3000); });
       out.forEach((p) => { p.st = "out"; mark(p, null); sign(p, "wd_out", 6000); });
@@ -421,7 +462,7 @@
       hostMsg("DROP! ROUND " + G.round + ": " + safe.length + " SAFE, " + out.length + " OUT - " + left.map((c) => c.toUpperCase() + " " + crewAlive(c)).join(", "));
       phaseLater(EXIT_MS, () => {
         floorDrop(false); PERCH.forEach(perchDown);
-        const one = started.length > 1 ? left.length <= 1 : alive().length <= 1;
+        const one = started.length > 1 && left.length <= 1;              // (one crew / one player: play on - how many rounds can you last?)
         if (one || !left.length || G.round >= MAX_ROUNDS) phaseLater(2800, () => finish(!left.length ? "everyone dropped" : G.round >= MAX_ROUNDS ? "rounds" : "last crew"));
         else phaseLater(3200, roundStart);
       });
@@ -453,11 +494,32 @@
       onPos(p) {
         if (G.ph !== "lobby") return;
         if (G.rematch) { const c = G.rematch[p.id]; if (c) mark(p, c); return; }
+        if (onPad(p) || now() - (p.padT || 0) < 1500) return;                        // standing on a pad: the pad decides
         if (inArena(p) && p.y > CF - 1) { const c = crewOf(p.x, p.z); if (c !== p.pick) { p.pick = c; mark(p, c); } }
-        else if (p.pick) { p.pick = null; mark(p, null); }
+        else if (p.pick && now() - (p.padT || 0) > 20000) { p.pick = null; mark(p, null); }
       },
     };
-    every(1000, () => { if (G.ph === "lobby") { const n = {}; CREWS.forEach((c) => (n[c] = 0)); P.forEach((p) => { if (p.pick && now() - p.t < 4000) n[p.pick]++; }); boardNum(CREWS.reduce((s, c) => s + n[c], 0)); G.lobby = n; } });
+    // v10: the LILY PADS THEMSELVES pick your crew (a touch, like the roosts) - no position tracking needed,
+    // and touching one when nothing is running opens the crews by itself. You hear a chime and see your crew over your head.
+    const onPad = (p) => p.padAt >= 0 && p.padAt !== undefined;
+    const joined = (p) => !!p.pick && ((p.t && now() - p.t < 4000 && inArena(p)) || onPad(p) || now() - (p.padT || 0) < 20000);
+    PET.forEach((pt, k) => {
+      const wx = AC[0] + Number(pt.g.getAttribute("x")), wz = AC[1] + Number(pt.g.getAttribute("z"));
+      const touch = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number" || REMOTES.has(id)) return;
+        const p = pl(id); p.padT = now(); p.padAt = k; p.padCrew = pt.crew;
+        if (G.ph === "idle" && !G.rematch) hostMsg(play());
+        if (G.ph !== "lobby") return;
+        if (G.rematch) { const c = G.rematch[p.id]; if (c && p.pick !== c) { p.pick = c; mark(p, c); } return; }
+        const fresh = p.t && now() - p.t < 1500;
+        if (!fresh) { p.x = wx; p.y = CF; p.z = wz; moveMark(p); moveSign(p); }          // no live position: show it over the pad
+        const c = pt.crew || (fresh ? crewOf(p.x, p.z) : null);
+        if (!c || c === p.pick) return;
+        p.pick = c; mark(p, c); sign(p, "wd_" + c, 2500); sfx("ng_safe.mp3", wx, CF + 1, wz, 0.5);
+      };
+      const off = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number") return; const p = P.get(id); if (p && p.padAt === k) { p.padAt = -1; p.padT = now(); } };
+      pt.join.forEach((j) => { on(j, "collisionstart", touch); on(j, "collisionmove", touch); on(j, "collisionend", off); });
+    });
+    every(1000, () => { if (G.ph === "lobby") { const n = {}; CREWS.forEach((c) => (n[c] = 0)); P.forEach((p) => { if (joined(p)) n[p.pick]++; else if (onPad(p) && p.padCrew) n[p.padCrew]++; }); boardNum(CREWS.reduce((s, c) => s + n[c], 0)); G.lobby = n; } });
 
     // ---------------------------------------------------------------- the host mushroom at the island's front edge (unlabelled)
     { const hp = el("m-prompt", Object.assign({ message: "Host code + command", placeholder: "code + command" }, D.hostAt), STAGE);
