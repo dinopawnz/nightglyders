@@ -598,3 +598,35 @@ Geometry of the hollow (surveyed with rays against the real colliders; raw data 
 - Pack: `python3 scripts/own_pack.py` -> out2/ (unchanged files are copied byte-identical so players keep their cache). Copy the
   changed out2 files + nightglyders2.html (as nightglyders.html) into the repo; commit; push; check a raw URL returns 200.
 - New word signs: scripts/words3.py (Cinzel gold words) -> glb/ then copy to meshy/v3, add to `words` in make_mml.py.
+
+---------------------------------------------------------------------------------------------------------------------------------
+## 9. v11 (2026-12-08 night) - the treehouse, the climb, the updraft, the lift to the top
+
+Items 17-20 of 8.2 are DONE (not yet tried in Otherside - ask the user to test). Working folder recreated from the repo: models were
+unpacked with `gltf-transform` (decode meshopt, dequantize, bake node transforms) into meshy/v3. They are INTERLEAVED (byteStride
+32/40): sim.py and own_updraft.py read strides now. own_pack.py copies a model byte for byte unless meshy/v3/X.glb is newer than
+T0 (2026-12-08 20:40): change T0 next session (or re-unpack first).
+- **Lift to the top**: 5th stop "crown" (y 239.28, door az 90). The old crown Lodge (great_hall) is gone (make_mml skips it).
+  The crown floor is now its own model `own_crown` (own_crown.py: lift shaft r 3.6 + the climb's hatch at az 95 r 29, gold rings,
+  hatch railing open toward the treehouse); own_hollow.py no longer builds it (CROWN_IN_HOLLOW=1 brings it back). The treehouse
+  door (`own_th_door`) rises 4.3 m into the tower wall while the pod is there (world2.js `isDoor` gate). Word `wd_crown` "Treehouse".
+- **Treehouse** `own_th2.py` (Blender python; the first try own_treehouse.py is superseded): a stacked pagoda village round the
+  Heartwood (lift tower r 3.65-4.6), 4 tiers of houses each on the roof below (no stilts - the owner disliked empty space under it),
+  flared shingle roofs with courses, hip ribs + hooks, dormers, verandas/balconies with railings, banners, vines, string lights,
+  OUR OWN paper lanterns (owner: no reused lanterns, make new assets), stained glass on the atrium side, plaster + timber inside.
+  The Sun Stair (helix r 4.6-8.0, 13.5 m a turn from az 110) climbs the atrium; at each tier the passage is a HALL (a real room:
+  fireplace, beds, table + benches, bookshelf, rug, lanterns) from the stair to the balcony. Lookout +35.5 with a 2-tier pagoda +
+  the NightGlyders sign (wd_title). Sky bridge az 70 to the GLYDE POINT (r 75, open rail gap to jump off) + `wd_glydept`.
+  AO baked into COLOR_0 (own_lib.write_visual colors=). ~306k tris. Golden-hour sky `own_sky_gold` (S3 700, y 240) in zone "t"
+  (players y>234 & r<100 only; unknown players do NOT see it). Zone "r" widened to r<72 (the climb).
+- **The Climb** `own_climb.py plan|build` (needs sim's COL): 188 footholds - 5 stools from the Root Hall floor, wall shelves,
+  violet rest shelves, landings joined to the Hearth / Village bridges (rail gaps: own_small.bridge(gaps=...)), 3 MOTH LIFTS
+  (world2.js mothLift: waypoints there and back, 5.5 s stops), the HEARTROOT (root column through the hatch, shelves 90 deg apart).
+  Every ledge checked against the real solids; tmp/bots11.py jumps all 182 gaps edge to edge: 0 fail. own_clipbark.py removed the
+  Meshy bark collider lips that poked into the hollow (e.g. a 1.5 m invisible ledge at y 72, az 144-153).
+- **The Updraft** `own_updraft.py`: sinkhole at (-28, 165) r 6.6 cut into own_island + own_cave (cut the ORIGINAL files once -
+  re-running on an already cut file degrades it), `own_sinkhole` (lining, rolled lip + roots, catch ring at -80, landing joined
+  to the arena's front pad), a moth: top -> catch ring -> arena landing and back. Sign `wd_updraft`.
+- Tests: `node test/run_test2_v11.js` (45 PASS), `BOTSONLY=1 sim.py quick` 16/16, tmp/bots11.py (climb 0 fails, every treehouse
+  hall, lookout -> sky bridge -> glyde point, updraft catch ring + landing).
+- Not done / ideas: canopy clusters in front of the Glyde Point were NOT raised; wd_rest exists but is unused.

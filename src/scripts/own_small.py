@@ -17,7 +17,7 @@ def fix_out(g, mat, centre_xz=(0, 0), outward=True):
     if (np.mean(np.einsum("ij,ij->i", p["N"][-1], d)) < 0) == outward: p["F"][-1] = p["F"][-1][:, ::-1]; p["N"][-1] = -p["N"][-1]
 
 # ------------------------------------------------------------------ ROPE BRIDGE between two points (plank tops on the line A->B)
-def bridge(name, A, B, hw=2.0, rail=1.15, posts_every=6.0, glow=True, open_ends=0.0):
+def bridge(name, A, B, hw=2.0, rail=1.15, posts_every=6.0, glow=True, open_ends=0.0, gaps=None):
     A = np.array(A, float); B = np.array(B, float); d = B - A; L = np.linalg.norm(d); t = d / L
     side = np.cross([0, 1, 0], t); side /= np.linalg.norm(side); up = np.cross(t, side)
     vis = Geo(); sol = Geo()
@@ -43,9 +43,14 @@ def bridge(name, A, B, hw=2.0, rail=1.15, posts_every=6.0, glow=True, open_ends=
             p = vis.parts["glow_cyan"]
             if np.mean(p["N"][-1] @ (side * sg)) < 0: p["F"][-1] = p["F"][-1][:, ::-1]; p["N"][-1] = -p["N"][-1]
     # posts + sagging hand ropes + little hanger ropes; the solid side walls
-    r0_, r1_ = open_ends, L - open_ends                     # (the cave ramp: the rails stop short so you can step on from the side)
-    npost = max(1, int(round((r1_ - r0_) / posts_every)))
+    R0_, R1_ = open_ends, L - open_ends                     # (the cave ramp: the rails stop short so you can step on from the side)
     for sg in (-1, 1):
+      # v11: gaps in a side's railing (where the climb's landings join the bridge): {side: [(from, to) metres along the bridge]}
+      spans = [(R0_, R1_)]
+      for g0, g1 in (gaps or {}).get(sg, []):
+          spans = [q for (a_, b_) in spans for q in ((a_, min(b_, g0)), (max(a_, g1), b_)) if q[1] - q[0] > 0.3]
+      for r0_, r1_ in spans:
+        npost = max(1, int(round((r1_ - r0_) / posts_every)))
         base = [A + t * (r0_ + (r1_ - r0_) * k / npost) + side * sg * (hw - 0.1) for k in range(npost + 1)]
         for k, p0 in enumerate(base):
             sweep(vis, "wood", np.array([p0 - up * 0.2, p0 + up * (rail + 0.12)]), rounded_rect(0.2, 0.2, 0.06, seg=1), tile=(1.0, 1.0), cap=True,

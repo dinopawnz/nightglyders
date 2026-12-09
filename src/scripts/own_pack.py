@@ -9,7 +9,13 @@ import json, os, subprocess, gzip, shutil, sys
 ROOT = "/home/claude/ng/"; OUT = ROOT + "out2/"; TMP = ROOT + "tmp/p3/"; REPO = "/home/claude/repo/"
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT); os.makedirs(TMP, exist_ok=True)
 names = json.load(open(ROOT + "meshy/pack_list.json"))
-CHANGED = lambda n: n.startswith("own_") or n.endswith("_e") or n.endswith("_col")      # (v9: every collider rebuilt as a closed solid)
+# v11: the working models were unpacked from the repo's own .glb.gz at the start of the session (mtime before T0): a model is CHANGED
+# only if it was rebuilt after that, or the repo doesn't have it.  Everything else is copied byte for byte (players keep their cache).
+import time as _t
+T0 = _t.mktime(_t.strptime("2026-12-08 20:40", "%Y-%m-%d %H:%M"))
+def CHANGED(n):
+    s_ = ROOT + "meshy/v3/" + n + ".glb"
+    return (not os.path.exists(REPO + n + ".glb.gz")) or (os.path.exists(s_) and os.path.getmtime(s_) > T0)
 tot = 0; fresh = []; kept = []
 from pygltflib import GLTF2, Material, PbrMetallicRoughness
 for n in names:

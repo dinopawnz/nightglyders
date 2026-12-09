@@ -11,12 +11,13 @@
 
     // ---------------------------------------------------------------- zones (frame rate): the rooms inside the trunk and the cave
     // are only sent to the players who are there (players we haven't placed yet see everything)
-    const ZONES = { r: el("m-group", {}, STAGE), c: el("m-group", {}, STAGE) };
-    const ZSET = { r: new Set(), c: new Set() };
+    const ZONES = { r: el("m-group", {}, STAGE), c: el("m-group", {}, STAGE), t: el("m-group", { "visible-to": "-1" }, STAGE) };
+    const ZSET = { r: new Set(), c: new Set(), t: new Set() };
     const ZKNOWN = new Set();
-    function zoneOf(p) { const rr = Math.hypot(p.x, p.z); return { r: rr < 44 && p.y > -6 && p.y < 230, c: p.y < -14 }; }
+    // v11: "r" reaches the trunk wall everywhere (the climb runs up it); "t" = up in the treehouse (only they see its golden sky)
+    function zoneOf(p) { const rr = Math.hypot(p.x, p.z); return { r: rr < 72 && p.y > -6 && p.y < 238.6, c: p.y < -14, t: p.y > 234 && rr < 100 }; }
     function zonePaint() {
-      ["r", "c"].forEach((k) => { const ids = []; ONLINE.forEach((id) => { if (!ZKNOWN.has(id) || ZSET[k].has(id)) ids.push(id); });
+      ["r", "c", "t"].forEach((k) => { const ids = []; ONLINE.forEach((id) => { if ((k !== "t" && !ZKNOWN.has(id)) || ZSET[k].has(id)) ids.push(id); });
         const v = ids.length ? ids.join(" ") : "-1"; if (ZONES[k].getAttribute("visible-to") !== v) ZONES[k].setAttribute("visible-to", v); });
     }
     const zoneGroup = (z) => (z === 1 ? ZONES.r : z === 2 ? ZONES.c : STAGE);
@@ -25,6 +26,11 @@
     const SKY = el("m-group", {}, STAGE);
     { const s = el("m-group", {}, SKY); anim(s, "ry", 0, 360, 2400000); model("ng_sky", S3(900), s);
       const [mx, mz] = polar(-30, 640); model("ng_moon", Object.assign({ x: mx, y: 430, z: mz }, S3(40)), SKY); }
+    // v11: up in the treehouse the tree is closer to the sun - a golden-hour sky (only the players up there see it)
+    { const g = el("m-group", { y: 240 }, ZONES.t); model("own_sky_gold", S3(700), g); }
+    if (D.TH) { const g = el("m-group", { x: D.TH.sign[0], y: D.TH.sign[1], z: D.TH.sign[2] }, STAGE); model("wd_title", S3(D.TH.s), g);
+      const gp = el("m-group", { x: D.TH.gp[0], y: D.TH.gp[1] + 5.6, z: D.TH.gp[2], ry: 180 - 70 }, STAGE), gb = el("m-group", {}, gp);
+      anim(gb, "y", -0.2, 0.2, 3600, { pingPong: true, easing: "easeInOutSine" }); model("wd_glydept", S3(0.5), gb); }
     function skyFits() { if (YARD_SPOT === "show") { if (SKY.parentNode) SKY.remove(); } else if (!SKY.parentNode) STAGE.appendChild(SKY); }
     skyFits();
 
@@ -73,6 +79,36 @@
       const flap = el("m-group", {}, head); anim(flap, "rz", -6, 6, 1400, { pingPong: true, easing: "easeInOutSine" });
       model("glow_moth", Object.assign({ y: 0.2 }, S3(5.5)), flap);
     });
+    // v11 MOTH LIFTS (the climb's riding moths and the Updraft): a big moth flies a fixed path there and back, stopping at every
+    // point for a few seconds; its flat invisible back carries you (Spire-boat style: the group only slides, the moth you see turns).
+    function mothLift(pts, speed, dwell) {
+      const g = el("m-group", { x: pts[0][0], y: pts[0][1], z: pts[0][2] }, STAGE);
+      pad({ y: 0.55, width: 6.2, height: 0.7, depth: 6.2 }, g);
+      const head = el("m-group", {}, g), flap = el("m-group", {}, head);
+      anim(flap, "rz", -6, 6, 1400, { pingPong: true, easing: "easeInOutSine" });
+      model("glow_moth", Object.assign({ y: 0.2 }, S3(5.5)), flap);
+      const route = pts.concat(pts.slice(0, -1).reverse());            // there and back
+      let i = 0, ry = 0;
+      const leg = () => {
+        const a = route[i % route.length], b = route[(i + 1) % route.length]; i++;
+        const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
+        const ms = Math.max(2500, (L / speed) * 1000);
+        if (Math.hypot(dx, dz) > 1) { const t = (Math.atan2(dx, dz) * 180) / Math.PI; let d = ((t - ry) % 360 + 540) % 360 - 180; tween(head, "ry", ry, ry + d, 900); ry += d; }
+        ["x", "y", "z"].forEach((k, j) => glide(g, k, a[j], b[j], ms, "easeInOutSine"));
+        later(ms + dwell, leg);
+      };
+      later(dwell, leg);
+      return g;
+    }
+    if (D.CLIMB) D.CLIMB.moths.forEach((m) => mothLift([m.slice(0, 3), m.slice(3, 6)], 4.0, 5500));
+    if (D.UPD) {
+      mothLift(D.UPD.path, 6.5, 6000);
+      const [hx, hz] = D.UPD.hole, sg = el("m-group", { x: hx, y: 5.2, z: hz + 10.5 }, STAGE), sb = el("m-group", {}, sg);
+      anim(sb, "y", -0.25, 0.25, 3800, { pingPong: true, easing: "easeInOutSine" }); model("wd_updraft", S3(0.75), sb);
+    }
+    if (D.CLIMB) { const [cx, cy, cz] = D.CLIMB.start, t = (Math.atan2(-cx, 40 - cz) * 180) / Math.PI;
+      const sg = el("m-group", { x: cx, y: cy + 3.6, z: cz, ry: t }, ZONES.r), sb = el("m-group", {}, sg);
+      anim(sb, "y", -0.2, 0.2, 3600, { pingPong: true, easing: "easeInOutSine" }); model("wd_climb", S3(0.6), sb); }
     D.POD.forEach(([lv]) => {
       const [g, a] = seat(lv, STAGE); const top = el("m-group", { x: a.x || 0, y: a.y || 0, z: a.z || 0 }, g);
       const sw = el("m-group", {}, top); anim(sw, "rz", -2.2, 2.2, 5200 + rnd() * 2600, { pingPong: true, easing: "easeInOutSine", delay: rnd() * 5000 });
@@ -92,12 +128,12 @@
       const pos = ok(er) ? er : ok(dr) ? { x: dr.x - S.x, y: dr.y - S.y, z: dr.z - S.z } : null;
       if (!pos) return;
       const p = pl(id); p.x = pos.x; p.y = pos.y; p.z = pos.z; p.t = now();
-      const z = zoneOf(p); ZKNOWN.add(id); ["r", "c"].forEach((k) => { if (z[k]) ZSET[k].add(id); else ZSET[k].delete(id); });
+      const z = zoneOf(p); ZKNOWN.add(id); ["r", "c", "t"].forEach((k) => { if (z[k]) ZSET[k].add(id); else ZSET[k].delete(id); });
       moveMark(p); moveSign(p);
       RR.onPos(p);
     };
     on(probe, "positionenter", onPos); on(probe, "positionmove", onPos);
-    on(probe, "positionleave", (e) => { const id = e.detail && e.detail.connectionId; ZKNOWN.delete(id); ZSET.r.delete(id); ZSET.c.delete(id); });
+    on(probe, "positionleave", (e) => { const id = e.detail && e.detail.connectionId; ZKNOWN.delete(id); ZSET.r.delete(id); ZSET.c.delete(id); ZSET.t.delete(id); });
     every(1000, zonePaint);
     // a crew moth flies over your head while you play; private words over your head (only you see them)
     function mark(p, crew) {
@@ -216,7 +252,9 @@
       if (E.busy && E.target === k) return; l.callT = now(); request(k, id); sfx("ng_tick.mp3", 0, STOPS[k] + 1, 0, 0.6); }
     const LAND = EV.stops.map(([name, y, az, gate, call, zn], k) => {
       let g = null;
-      if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("own_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
+      let isDoor = false;
+      if (gate === "door") { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = el("m-group", {}, gg); model("own_th_door", {}, g); colModel("own_th_door_col", {}, g); isDoor = true; }   // v11 treehouse door
+      else if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("own_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
       const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)); model("seed_lantern", S3(2.0), lg);
       const hb = hitBox({ y: -1.3, width: 2.2, height: 3.0, depth: 2.2 }, lg);
       on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
@@ -229,7 +267,7 @@
       const onStep = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number") return; callFrom(k, id); };
       on(step, "collisionstart", onStep); on(step, "collisionmove", onStep);
       on(hitBox({ z: CALL_R, y: 2.5, width: 2.4, height: 0.9, depth: 0.4 }, cs), "click", (e) => request(k, e.detail && e.detail.connectionId));
-      return { name, y, gate: g, gy: gate ? gate[1] : 0, lg, glow: null, callT: -1e9 };
+      return { name, y, gate: g, gy: gate && !isDoor ? gate[1] : 0, isDoor, up: false, lg, glow: null, callT: -1e9 };
     });
     const LID = el("m-group", { y: EV.lid.y }, STAGE), LIDX = el("m-group", { z: 0 }, LID);
     model("own_pad", S3(EV.lid.s), LIDX); colModel("own_pad_col", Object.assign({ "collision-interval": 150 }, S3(EV.lid.s)), LIDX);
@@ -249,7 +287,9 @@
       E.open = open;
       WALLS.forEach((w) => w.setAttribute("y", String(w._y)));                       // all wall pieces up...
       if (open) facing(k).forEach((w) => w.setAttribute("y", "-300"));              // ...except the ones facing this floor's bridge
-      const l = LAND[k]; if (l.gate) l.gate.setAttribute("y", String(open ? -300 : l.gy));
+      const l = LAND[k];
+      if (l.isDoor) { if (open !== l.up) { glide(l.gate, "y", l.up ? 4.3 : 0, open ? 4.3 : 0, 1000, "easeInOutSine"); l.up = open; } }   // v11 the treehouse door rises into the wall
+      else if (l.gate) l.gate.setAttribute("y", String(open ? -300 : l.gy));
     }
     function arrive(k) {
       const l = LAND[k]; if (l.glow) { l.glow.remove(); l.glow = null; }
@@ -554,7 +594,7 @@
         inRooms: ZSET.r.size, inCave: ZSET.c.size, tracked: P.size };
     }
     function players() { return Array.from(P.values()).filter((p) => p.crew || p.pick).map((p) => [p.id, p.crew || p.pick || "", p.st, p.safeN]); }
-    function left(id) { const p = P.get(id); if (!p) return; mark(p, null); sign(p, null); if (p.st === "in") p.st = "out"; ZKNOWN.delete(id); ZSET.r.delete(id); ZSET.c.delete(id);
+    function left(id) { const p = P.get(id); if (!p) return; mark(p, null); sign(p, null); if (p.st === "in") p.st = "out"; ZKNOWN.delete(id); ZSET.r.delete(id); ZSET.c.delete(id); ZSET.t.delete(id);
       BR.forEach((b) => b.on.delete(id)); if (G.ph === "idle") P.delete(id); }
     function dispose() { clearPhase(); }
     return { command: cmd, game, players, left, dispose, skyFits, _test: { BR, E, request, sing, LAND, PET, PERCH, G, P, lid: () => lidOpen } };

@@ -491,7 +491,7 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
   const CREWS = [["red", "Red", "#e5533d", "front-left"], ["teal", "Teal", "#2fd3c8", "front-right"], ["mustard", "Mustard", "#e8b530", "back-left"], ["cream", "Cream", "#f3e6c8", "back-right"]];
   const PH = { unbuilt: ["NOT BUILT", "bad"], idle: ["WAITING", "idle"], lobby: ["CREWS OPEN", "lobby"], ready: ["COUNTING IN", "count"], glyde: ["GLYDE! (MUSIC)", "play"],
                find: ["FIND A ROOST!", "count"], drop: ["DROP!", "play"], results: ["RESULTS", "over"] };
-  const FLOOR = { cave: "The Hollow (cave + Roost Rush)", roots: "Root Hall (ground)", hearth: "Hearth Ring (82 m)", village: "Glyder Village (160 m)" };
+  const FLOOR = { cave: "The Hollow (cave + Roost Rush)", roots: "Root Hall (ground)", hearth: "Hearth Ring (82 m)", village: "Glyder Village (160 m)", crown: "The Treehouse (top, 239 m)" };
   const ui = {};
   Remote.start({
     key: "ng", title: "NightGlyders", doc: "nightglyders.html", boardId: "ng-remote", prefix: "ng", pin: "4593", mode: "prompt", promptId: "ng-host",
@@ -540,7 +540,7 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       ui.liftNow = R.note(p, "");
       g = R.grid(p);
       Object.keys(FLOOR).forEach((k) => R.btn(g, FLOOR[k].split(" (")[0], FLOOR[k].includes("(") ? FLOOR[k].split(" (")[1].replace(")", "") : "", () => R.say("lift " + k), { cls: "b-sky" }));
-      R.note(p, "Players call the pod with the hanging lantern beside the shaft, and pick a floor by clicking its name inside the pod. The Glyder Lodge at the crown is reached by the glyde route (the branches).");
+      R.note(p, "Players call the pod by stepping on the glowing Call the Lift pad (or the hanging lantern) at any floor, and pick a floor by clicking its name inside the pod. It now goes all the way up to THE TREEHOUSE. Without the lift: THE CLIMB (glowing ledges and riding moths up the inside of the trunk, starting by the Root Hall entrance) and THE UPDRAFT (the mossy sinkhole left of the lantern path: jump in and glyde down, or ride the moth into the cave).");
 
       p = R.panel(R.left, "If people lag", "nobody loses progress");
       g = R.grid(p);

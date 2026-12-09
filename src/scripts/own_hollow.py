@@ -142,22 +142,24 @@ def build():
     grid(vis, "stone", collar, UVc); p = vis.parts["stone"]
     if np.mean(np.einsum("ij,ij->i", p["N"][-1], -p["V"][-1] * [1, 0, 1])) < 0: p["F"][-1] = p["F"][-1][:, ::-1]; p["N"][-1] = -p["N"][-1]
     grid(sol, "x", collar, UVc)
-    # ------------------------------------------------ the crown bowl floor (the Glyder Lodge stands on it): r 60.5, 1 m thick
-    R_MEET = C["crown_gate"][2]
-    cy_ = CF
-    annulus("stone", np.full(len(A3), 0.0), np.full(len(A3), 20.0), cy_, rings_n=6)
-    annulus("glow_violet", np.full(len(A3), 20.0), np.full(len(A3), 20.4), cy_, tile=1.0, rings_n=2)
-    annulus("stone", np.full(len(A3), 20.4), np.full(len(A3), 56.0), cy_, rings_n=10)
-    annulus("glow_cyan", np.full(len(A3), 56.0), np.full(len(A3), 56.6), cy_, tile=1.0, rings_n=2)
-    annulus("stone", np.full(len(A3), 56.6), np.full(len(A3), R_MEET), cy_, rings_n=3)
-    annulus("x", np.full(len(A3), 0.0), np.full(len(A3), R_MEET), cy_, rings_n=12, g=sol)
-    annulus("wood_dk", np.full(len(A3), 0.0), np.full(len(A3), R_MEET), cy_ - 1.0, normal_up=False, rings_n=8)
-    annulus("x", np.full(len(A3), 0.0), np.full(len(A3), R_MEET), cy_ - 1.0, normal_up=False, rings_n=8, g=sol)
-    rim = np.array([[polar(a, R_MEET, y) for a in A3] for y in (cy_, cy_ - 1.0)])
-    UVr = np.stack(np.broadcast_arrays(np.linspace(0, 2 * math.pi * R_MEET / 4, len(A3))[None, :], np.array([[0.0], [0.25]])), -1)
-    grid(vis, "wood", rim, UVr); grid(sol, "x", rim, UVr)
-    p = vis.parts["wood"]
-    if np.mean(np.einsum("ij,ij->i", p["N"][-1], p["V"][-1] * [1, 0, 1])) < 0: p["F"][-1] = p["F"][-1][:, ::-1]; p["N"][-1] = -p["N"][-1]
+    # v11: the crown bowl floor moved to own_crown.py (it now has the lift shaft + the climb's hatch cut through it)
+    if __import__('os').environ.get('CROWN_IN_HOLLOW') == '1':
+        # ------------------------------------------------ the crown bowl floor (the Glyder Lodge stands on it): r 60.5, 1 m thick
+        R_MEET = C["crown_gate"][2]
+        cy_ = CF
+        annulus("stone", np.full(len(A3), 0.0), np.full(len(A3), 20.0), cy_, rings_n=6)
+        annulus("glow_violet", np.full(len(A3), 20.0), np.full(len(A3), 20.4), cy_, tile=1.0, rings_n=2)
+        annulus("stone", np.full(len(A3), 20.4), np.full(len(A3), 56.0), cy_, rings_n=10)
+        annulus("glow_cyan", np.full(len(A3), 56.0), np.full(len(A3), 56.6), cy_, tile=1.0, rings_n=2)
+        annulus("stone", np.full(len(A3), 56.6), np.full(len(A3), R_MEET), cy_, rings_n=3)
+        annulus("x", np.full(len(A3), 0.0), np.full(len(A3), R_MEET), cy_, rings_n=12, g=sol)
+        annulus("wood_dk", np.full(len(A3), 0.0), np.full(len(A3), R_MEET), cy_ - 1.0, normal_up=False, rings_n=8)
+        annulus("x", np.full(len(A3), 0.0), np.full(len(A3), R_MEET), cy_ - 1.0, normal_up=False, rings_n=8, g=sol)
+        rim = np.array([[polar(a, R_MEET, y) for a in A3] for y in (cy_, cy_ - 1.0)])
+        UVr = np.stack(np.broadcast_arrays(np.linspace(0, 2 * math.pi * R_MEET / 4, len(A3))[None, :], np.array([[0.0], [0.25]])), -1)
+        grid(vis, "wood", rim, UVr); grid(sol, "x", rim, UVr)
+        p = vis.parts["wood"]
+        if np.mean(np.einsum("ij,ij->i", p["N"][-1], p["V"][-1] * [1, 0, 1])) < 0: p["F"][-1] = p["F"][-1][:, ::-1]; p["N"][-1] = -p["N"][-1]
     # the stone floor's own UVs: one tile is 4 m; fix the "stone" annuli to concentric courses? (planar is exact - keep it)
     cm = ColMesh(); cm.add_geo(sol); V, F = cm.arrays()
     write_visual("own_hollow", vis); n = write_col("own_hollow", V, F)

@@ -148,6 +148,7 @@ def sweep(geo, mat, path, profile, up=(0, 1, 0), tile=(2.0, 2.0), closed_profile
 
 def rounded_rect(w, h, r, seg=3, cy=0.0):
     """profile of a w x h box with rounded corners (radius r, seg segments per corner), centred on side=0, from up=cy-h/2"""
+    if seg == 0: return [(w / 2, cy + h / 2), (-w / 2, cy + h / 2), (-w / 2, cy - h / 2), (w / 2, cy - h / 2)]     # v11: a plain rectangle
     r = min(r, w / 2 - 1e-4, h / 2 - 1e-4); pts = []
     cs = [(w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)]
     for cx, cz, a0 in cs:
@@ -172,7 +173,7 @@ def box_geo(geo, mat, c, ax, half, tile=2.0, bevel=0.0):
 def _img_bytes(name):
     return open(TEX + name + ".jpg", "rb").read()
 
-def write_visual(name, geo, mats=None, path=None):
+def write_visual(name, geo, mats=None, path=None, colors=None):
     """one GLB: a primitive per material, textures embedded (jpg), samplers repeat"""
     mats = mats or MATS
     g = GLTF2(scene=0, scenes=[Scene(nodes=[0])], nodes=[Node(mesh=0, name=name)], meshes=[GMesh(primitives=[])],
@@ -210,6 +211,10 @@ def write_visual(name, geo, mats=None, path=None):
         attrs = Attributes(POSITION=acc(V.astype(np.float32), 5126, "VEC3", 34962, True),
                            NORMAL=acc(N.astype(np.float32), 5126, "VEC3", 34962),
                            TEXCOORD_0=acc(np.column_stack([UV[:, 0], 1.0 - UV[:, 1]]).astype(np.float32), 5126, "VEC2", 34962))
+        if colors is not None and mat in colors:      # v11: baked shading (ambient occlusion x tint) as COLOR_0, normalised bytes
+            cb = (np.clip(np.asarray(colors[mat], float), 0, 1) * 255 + 0.5).astype(np.uint8)
+            if cb.shape[1] == 3: cb = np.column_stack([cb, np.full(len(cb), 255, np.uint8)])
+            bv = view(cb.tobytes(), 34962); g.accessors.append(Accessor(bufferView=bv, componentType=5121, normalized=True, count=len(cb), type="VEC4")); attrs.COLOR_0 = len(g.accessors) - 1
         if md.get("emis_uv", 0) == 1: attrs.TEXCOORD_1 = acc(np.column_stack([UV1[:, 0], 1.0 - UV1[:, 1]]).astype(np.float32), 5126, "VEC2", 34962)
         idx = F.astype(np.uint32).reshape(-1)
         g.meshes[0].primitives.append(Primitive(attributes=attrs, indices=acc(idx, 5125, "SCALAR", 34963), material=len(g.materials) - 1))

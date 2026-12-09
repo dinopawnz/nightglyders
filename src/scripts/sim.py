@@ -48,7 +48,9 @@ def mesh(name):
     for mi, M in node_mats():
         for pr in g.meshes[mi].primitives:
             a = g.accessors[pr.attributes.POSITION]; bv = g.bufferViews[a.bufferView]
-            v = np.frombuffer(blob, dtype=np.float32, count=a.count * 3, offset=(bv.byteOffset or 0) + (a.byteOffset or 0)).reshape(-1, 3).astype(np.float64)
+            st = bv.byteStride or 12                                  # (v11: the unpacked visuals are interleaved)
+            raw = np.frombuffer(blob, np.uint8, st * (a.count - 1) + 12, (bv.byteOffset or 0) + (a.byteOffset or 0))
+            v = np.lib.stride_tricks.as_strided(raw, (a.count, 12), (st, 1)).copy().view(np.float32).reshape(-1, 3).astype(np.float64)
             v = (M[:3, :3] @ v.T).T + M[:3, 3]
             a2 = g.accessors[pr.indices]; bv2 = g.bufferViews[a2.bufferView]
             f = np.frombuffer(blob, dtype={5125: np.uint32, 5123: np.uint16, 5121: np.uint8}[a2.componentType], count=a2.count, offset=(bv2.byteOffset or 0) + (a2.byteOffset or 0)).reshape(-1, 3).astype(np.int64)
@@ -134,7 +136,9 @@ for x, z, a in A["petals"]:      # (v9: crew pads on the diagonals, each pad at 
 # landing shields are in place (pod away), the lid is CLOSED (pod away from the Root Hall) unless a test moves the pod there
 SHIELD = {}
 for k, (name, y, az, gate, call, zn) in enumerate(E["stops"]):
-    if gate:
+    if gate == "door":                                       # v11: the treehouse's lift door (closed while the pod is away)
+        SHIELD[k] = Scene(one=True); SHIELD[k].add("own_th_door_col", lvl_mat([0, y, 0, 0, 90 - az, 0, 1, 1, 1]), "shield")
+    elif gate:
         M = lvl_mat([0, y, 0, 0, 90 - az, 0, 1, 1, 1]) @ lvl_mat([0, gate[1], gate[0], -90, 0, 0, gate[2], gate[2], gate[2]])
         SHIELD[k] = Scene(one=True); SHIELD[k].add("own_pad_col", M, "shield")
     VIS.add("seed_lantern", S3M(call[0], call[1], call[2], 2.0), "seed_lantern")

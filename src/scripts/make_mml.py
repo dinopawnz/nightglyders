@@ -26,6 +26,8 @@ def zone_of(it):
     return 0
 for it in C["items"]:
     tag, f = it.get("tag"), it["f"]
+    if f == "great_hall" and it["t"][0][1] > 200: continue
+    if f == "glow_flora" and abs(it["t"][0][0] + 23.63) < 0.3 and abs(it["t"][0][2] - 26.244) < 0.3: continue   # v11: makes room for the climb's first ledges          # v11: the crown's old Lodge -> the treehouse (the lift shaft runs there now)
     z = zone_of(it)
     if tag == "limb":
         if len(it["t"]) == 1:
@@ -57,6 +59,10 @@ for k, (name, y) in enumerate(EL["stops"]):
     call = [round(r * math.cos(a), 2), round(y + 5.2, 2), round(r * math.sin(a), 2)]
     zn = 2 if name == "cave" else 1
     stops.append([name, round(y, 2), az, gate, call, zn])
+# v11: the pod rides on up through the crown floor to the TREEHOUSE (a door in the Heartwood tower rises when it is there)
+TH = json.load(open(ROOT + "meshy/v3/own_treehouse.json"))
+_a = math.radians(TH["door"][0] - 24)
+stops.append(["crown", round(C["crown_floor"], 2), TH["door"][0], "door", [round(6.3 * math.cos(_a), 2), round(C["crown_floor"] + 4.9, 2), round(6.3 * math.sin(_a), 2)], 0])
 POD_S = EL["s"]
 E = {"s": POD_S, "floor": round(EL["floor"], 3), "stops": stops, "lid": {"y": round(0.4 - 0.77 * 4.2, 2), "s": 4.2, "slide": -9.0}}
 A = C["arena"]; A = dict(A); A["r"] = 27.0; A["perch_r"] = 2.2
@@ -71,9 +77,15 @@ EDGE_Y = 0.0
 S.append([fi("own_trunk_back"), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), -1])
 for rn in C.get("ramps", []): S.append([fi(rn), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), fi(rn + "_col")])     # v9 boarding ramps (world space)
 CO = [fi("own_trunk_back_col")]
+for nm, col, zn in (("own_crown", "own_crown_col", 0), ("own_treehouse", "own_treehouse_col", 0), ("own_climb", "own_climb_col", 1), ("own_climb_top", None, 0),
+                   ("own_sinkhole", "own_sinkhole_col", 0)):     # v11 the crown, the treehouse, the climb, the updraft
+    S.append([fi(nm), zn, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), fi(col) if col else -1])
+CL = json.load(open(ROOT + "meshy/v3/own_climb.json")); UPD = json.load(open(ROOT + "meshy/v3/own_sinkhole.json"))
 RIDE = json.load(open(ROOT + "meshy/moth_rides.json")) if os.path.exists(ROOT + "meshy/moth_rides.json") else []     # v9 rideable moths
 DATA = {"RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
-        "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
+        "TH": {"sign": TH["sign"], "s": TH["sign_s"], "gp": TH["glyde_point"]},
+        "CLIMB": {"moths": [[round(v, 2) for v in m] for m in CL["moths"]], "start": [round(v, 2) for v in CL["start"]]},
+        "UPD": {"path": [[round(v, 2) for v in q] for q in UPD["moth"]], "hole": UPD["hole"]}, "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
 
 # ------------------------------------------------------------------ assemble the document from v1's core + the new world
 core = v1[v1.index('<m-group id="root"></m-group>'):v1.index("  function buildWorld() {")]
@@ -105,7 +117,8 @@ HEAD = open(ROOT + "scripts/header2.txt").read()
 doc = HEAD + core + world + tail
 open(ROOT + "nightglyders2.html", "w").write(doc)
 extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
-         "hearth", "bark_critter", "pod_house", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col", "pod_house_col"]
-words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call".split()] + ["wd_d%d" % d for d in range(10)]
+         "hearth", "bark_critter", "pod_house", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col", "pod_house_col",
+         "own_sky_gold", "own_th_door", "own_th_door_col"]
+words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call crown climb glydept updraft rest".split()] + ["wd_d%d" % d for d in range(10)]
 json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))
 print("doc", len(doc) // 1024, "KB; files", len(set(F + extra + words)), "; statics", len(S), "limbs", len(L), "pods", len(POD))
