@@ -31,6 +31,18 @@
     if (D.TH) { const g = el("m-group", { x: D.TH.sign[0], y: D.TH.sign[1], z: D.TH.sign[2] }, STAGE); model("wd_title", S3(D.TH.s), g);
       const gp = el("m-group", { x: D.TH.gp[0], y: D.TH.gp[1] + 5.6, z: D.TH.gp[2], ry: 180 - 70 }, STAGE), gb = el("m-group", {}, gp);
       anim(gb, "y", -0.2, 0.2, 3600, { pingPong: true, easing: "easeInOutSine" }); model("wd_glydept", S3(0.5), gb); }
+    // v11b: the treehouse's own furniture (Blender props, instanced) and the fires in its fireplaces (flame cards from the castle
+    // build, flickering, with a crackle) - only sent to the players up there
+    (D.THP || []).forEach(([f, x, y, z, ry]) => model(f, { x, y, z, ry }, ZONES.t));
+    (D.THF || []).forEach(([x, y, z, ry], k) => {
+      const g = el("m-group", { x, y, z, ry: ry || 0 }, ZONES.t);
+      [[0, 0.95, 640, 820], [90, 0.78, 760, 980]].forEach(([r, s, p1, p2], j) => {
+        const a = el("m-group", { ry: r }, g); anim(a, "sy", s * 0.86, s * 1.1, p1 + k * 37, { pingPong: true, easing: "easeInOutSine" });
+        const b = el("m-group", {}, a); anim(b, "sx", 0.94, 1.06, p2, { pingPong: true, easing: "easeInOutSine" });
+        model("citadel_fx_fire", { sx: s, sz: s }, b);
+      });
+      loopSound("fire_crackle.mp3", x, y + 0.5, z, 0.5, 12042, g);
+    });
     function skyFits() { if (YARD_SPOT === "show") { if (SKY.parentNode) SKY.remove(); } else if (!SKY.parentNode) STAGE.appendChild(SKY); }
     skyFits();
 

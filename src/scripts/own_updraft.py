@@ -18,7 +18,7 @@ from shapely.ops import unary_union
 HX, HZ, HR = -28.0, 165.0, 6.6            # the sinkhole
 CATCH_Y = -80.0
 ARENA = C["arena"]; CFA = ARENA["cf"]
-LAND_C = np.array([-4.6, CFA - 0.06, 83.6]); LAND_R = 5.2
+LAND_C = np.array([-4.6, CFA - 0.14, 83.6]); LAND_R = 5.2
 rng = np.random.default_rng(31)
 MATS["moss_top"] = dict(base="own_moss_c", normal="own_moss_n", emis="own_isl_glow", emis_uv=1, tint=(1, 1, 1), glow=(1, 1, 1), strength=1.6, rough=0.95, ns=0.8)
 MATS["cavefloor"] = dict(base="own_moss_c", normal="own_moss_n", emis="own_moss_e", tint=(0.75, 0.75, 0.9), glow=(1, 1, 1), strength=1.5, rough=0.95, ns=0.8)
@@ -116,7 +116,7 @@ def sinkhole(ceil_y):
     if np.mean(np.einsum("ij,ij->i", p_["N"][-1], (np.array([HX, 0, HZ]) - p_["V"][-1]) * [1, 0, 1])) < 0: p_["F"][-1] = p_["F"][-1][:, ::-1]; p_["N"][-1] = -p_["N"][-1]
     prism(cm, Point(HX, HZ).buffer(HR + 2.4, 48).difference(Point(HX, HZ).buffer(HR + 0.25, 48)), 0.0, -y_bot)
     # the lip: moss rolling over into the hole, a glowing ring, roots
-    prof = [(HR + 3.2, 0.02), (HR + 1.6, 0.1), (HR + 0.5, 0.06), (HR + 0.05, -0.25), (HR - 0.15, -0.8)]
+    prof = [(HR + 3.4, -0.12), (HR + 3.0, 0.04), (HR + 1.6, 0.1), (HR + 0.5, 0.06), (HR + 0.05, -0.25), (HR - 0.15, -0.8)]
     L_ = np.array([ring(r, y) for r, y in prof])
     grid(vis, "moss", L_, np.stack([L_[..., 0] / 3.0, L_[..., 2] / 3.0], -1))
     p_ = vis.parts["moss"]

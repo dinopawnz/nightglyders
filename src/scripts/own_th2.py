@@ -203,9 +203,7 @@ def win(g, c, n, t, w, h, shutters=False, box=False, frame=True, glass="window")
             hinge = c + t * sg * (w / 2 + fw * 2) + n * 0.06; d = U(*(t * sg * 0.55 + n * 0.85))
             bbox(g, "shutter", hinge + d * (w / 4), [U(*np.cross(UP, d)), UP, d], [0.035, h / 2 + 0.05, w / 4], 0.015, 0.8)
     if box:
-        bc = c - UP * (h / 2 + 0.3) + n * 0.3
-        bbox(g, "sunwood_dk", bc, [t, UP, n], [w / 2 + 0.15, 0.17, 0.2], 0.03, 1.0)
-        for x in (-w / 4, w / 4): leaves(g, bc + UP * 0.15 + t * x, 0.32, 3)
+        prop("flowerbox", c - UP * (h / 2 + 0.36) + n * 0.24, n, solid=False)
 
 def door(g, c, n, t, w=1.3, h=2.5, lamp=True):
     c = np.asarray(c, float); n = U(*n); t = U(*t)
@@ -417,19 +415,26 @@ def house(T, hs, idx):
                     box=(is_front and si == 1 and rng.random() < 0.3), glass=("stained" if inner else "window"))
         if door_x is not None:
             door(vis, mid + t * door_x + UP * (F0 + y0), n, t, 1.3, 2.5)
-        if is_front and rng.random() < 0.5 and k > 0: leaves(vis, mid + t * (L_ / 2 - 0.7) + n * 0.7 + UP * (F0 + y0 + 0.1), 0.5, 7)
+        if is_front and rng.random() < 0.5 and k > 0: prop("pot" if rng.random() < 0.7 else "barrel", mid + t * (L_ / 2 - 0.75) + n * 0.6 + UP * (F0 + y0), n)
     # the solid: the house block (from the floor to the inner wall's top), closed
     prism(cm, poly, F0 + front_top, front_top - H)
     tint([1, 1, 1])
 
+FT0 = 0.08          # v11b: the ground tier's wooden floors are real decks, 8 cm proud of the stone (no flat-on-flat flicker)
+HALLS0 = []
 def tier_floor(T):
     """the floor this tier stands on (T1+) with its balcony ring, rail, veranda posts up to the roof above"""
     k, H = T["k"], T["H"]
     tint([1, 1, 1])
     if k == 0:
         # the veranda round the ground ring (planks on the stone, flush) and the atrium floor
-        flat_poly(vis, "sunplank", disc(0, 0, T["r_e"] - 0.3, 128).difference(disc(0, 0, T["R"] - 1.0, 128)), F0 + 0.025, 4.0)
-        flat_poly(vis, "sunplank", disc(0, 0, WALL_IN + 0.2, 96).difference(disc(0, 0, R_CORE - 0.1, 96)), F0 + 0.025, 4.0)
+        ver = disc(0, 0, T["r_e"] - 0.3, 128).difference(disc(0, 0, T["R"] - 1.0, 128))
+        for hp in HALLS0: ver = ver.difference(hp)
+        atr = disc(0, 0, WALL_IN, 96).difference(disc(0, 0, R_IN, 96))
+        for pl in (ver, atr):
+            prism_geo(vis, pl, F0 + FT0, 0.14, top="sunplank", side="sunwood", bottom="sunwood_dk", tile=4.0, side_tile=1.0)
+            prism(cm, pl, F0 + FT0, 0.1)
+        sweep(vis, "glow_gold", np.array([P(a, T["r_e"] - 0.27, FT0 - 0.06) for a in np.linspace(0, 360, 145)]), circle(0.025, 4), tile=(3, 1))
         for az in []:
             a = math.radians(az); d = np.array([math.cos(a), math.sin(a)]); s = np.array([-d[1], d[0]])
             flat_poly(vis, "sunplank", Polygon([tuple(d * (WALL_IN - 0.2) + s * ALLEY_HW), tuple(d * T["R"] + s * ALLEY_HW), tuple(d * T["R"] - s * ALLEY_HW), tuple(d * (WALL_IN - 0.2) - s * ALLEY_HW)]).difference(disc(0, 0, WALL_IN + 0.2, 96)), F0 + 0.03, 4.0)
@@ -450,8 +455,7 @@ def tier_floor(T):
             sweep(vis, "sunwood", np.array([b0, P(a, (T["R"] + bal) / 2, H - 0.75), b1]), rounded_rect(0.18, 0.24, 0.05, seg=0), tile=(1.5, 1), cap=True)
         for a in np.arange(rng.uniform(0, 40), 360, 47.0):
             if abs(((a - ja + 180) % 360) - 180) < 12: continue
-            leaves(vis, P(a, bal - 0.7, H + 0.05), 0.42, 6)
-            bbox(vis, "sunwood_dk", P(a, bal - 0.7, H + 0.2), [np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), UP], [0.28, 0.28, 0.2], 0.05, 1.0)
+            prop("pot", P(a, bal - 0.65, H), -polar(a, 1.0), solid=True)
         post_r = bal - 0.45
     # veranda posts holding the roof above (T0..T2) + brackets + lanterns between them
     if k == 3: post_r = T["bal"] - 0.45
@@ -554,7 +558,19 @@ def dormer(T, hs):
 
 
 # ================================================================== HALLS: the rooms you walk through from the stair to each balcony
-FURN = []          # Meshy props placed by the page: [file, x, y, z, ry, scale]
+FURN = []          # (unused since v11b)
+PROPS = []         # v11b: our Blender props, placed (instanced) by the page: [file, x, y, z, ry]
+FIRES = []         # fire cards in each fireplace: [x, y, z, ry]
+PM = json.load(open(V3 + "own_props.json"))
+def prop(name, pos, inward, solid=True, lift=0.0):
+    """place a prop: its front (+z) faces `inward`; a closed box solid of its size (beds, tables, shelves, fireplaces...)"""
+    i_ = U(*np.asarray(inward, float) * [1, 0, 1]); ry = math.degrees(math.atan2(i_[0], i_[2]))
+    pos = np.asarray(pos, float) + UP * lift
+    PROPS.append(["own_th_" + name, round(float(pos[0]), 3), round(float(pos[1]), 3), round(float(pos[2]), 3), round(ry, 2)])
+    if solid and name in PM:
+        sx, sy, sz = PM[name]["size"]; ax = np.array([i_[2], 0, -i_[0]])          # local x after the turn
+        box_solid(cm, pos + UP * sy / 2, [ax, UP, i_], [sx / 2, sy / 2, sz / 2])
+    return ry
 DOOR_W, WALL_T = 2.6, 0.32
 def fireplace(c, along, inward, ceil):
     """a stone chimney breast against a wall with an arched firebox, logs and a warm fire, a wooden mantel with candles"""
@@ -620,11 +636,11 @@ def hall(T, hs, idx):
     prism(cm, poly.difference(inner).intersection(doors), F0 + yc, ceil - dh)
     tint([1, 1, 1])
     # floor (ground hall: planks on the stone; upper halls: the tier floor is there - add a border inlay) + the rug
-    if k == 0: flat_poly(vis, "sunplank", inner.union(doors.intersection(poly.buffer(0.01))), F0 + 0.03, 4.0)
-    rug_c = n * (r_in + r_fc) / 2 + UP * (F0 + H + 0.05)
-    rl = (r_fc - r_in) * 0.62; rw = 1.6 if k < 3 else 1.1
-    Q = np.array([rug_c - n * rl / 2 - t * rw, rug_c + n * rl / 2 - t * rw, rug_c + n * rl / 2 + t * rw, rug_c - n * rl / 2 + t * rw])
-    vis.add("rug", Q, np.tile(UP, (4, 1)), np.array([[0, 0], [0, 1], [1, 1], [1, 0]], float), np.array([[0, 1, 2], [0, 2, 3]])); fix(vis, "rug", UP)
+    if k == 0:
+        hf = poly                                  # (the whole footprint: the walls stand on it)
+        prism_geo(vis, hf, F0 + FT0, 0.14, top="sunplank", side="sunwood", bottom="sunwood_dk", tile=4.0, side_tile=1.0); prism(cm, hf, F0 + FT0, 0.1)
+    if k < 3:
+        prop("rug", n * ((r_in + r_fc) / 2) + UP * (F0 + H + (FT0 + 0.003 if k == 0 else 0.004)), t, solid=False)       # (its long side along the room)
     # ceiling: planks + beams across + hanging lanterns
     flat_poly(vis, "sunwood_dk", inner, F0 + yc - 0.01, 3.0, up=False)
     nb = max(2, int((r_fc - r_in) / 1.8))
@@ -644,6 +660,10 @@ def hall(T, hs, idx):
         for j in range(int(L_ / 2.2) + 1):
             q = A3 + tt * min(L_, j * 2.2) + nn * 0.08
             if inner.buffer(-0.01).union(doors).contains(Point(q[0], q[2])) and doors.contains(Point(q[0], q[2])): continue
+            if k < 3:                                     # not behind the chimney breast
+                sg0 = 1 if idx % 2 == 0 else -1; side_r0 = (r_in + r_fc) / 2
+                cc0 = n * side_r0 + t * sg0 * (side_r0 * math.tan(math.radians(hh)) - WALL_T - 0.25)
+                if np.linalg.norm((q - cc0) * [1, 0, 1]) < 1.6: continue
             box_geo(vis, "sunwood", q + UP * (F0 + H + ceil / 2), [tt, UP, nn], [0.11, ceil / 2, 0.08], tile=1.0)
         if ceil > 3.4: box_geo(vis, "sunwood", (A3 + B3) / 2 + nn * 0.08 + UP * (F0 + H + 2.6) if True else None, [tt, UP, nn], [L_ / 2, 0.09, 0.08], tile=1.0)
     # door frames (both sides of both doors), an open door leaf at the front
@@ -674,32 +694,25 @@ def hall(T, hs, idx):
                 win(vis, n * (r_fc - WALL_T - 0.05) + t * x + UP * (F0 + H + 4.6), -n, -t, 1.0, 1.2, frame=False)
         # the hearth on one side (a Meshy hearth from the rest of the tree) with a stone chimney breast; two hammock beds on the other
         sg = 1 if idx % 2 == 0 else -1
-        ch = n * side_r + t * sg * (wside(sg, side_r) - 0.4)
-        fireplace(ch + UP * (F0 + H), n, -t * sg, ceil)
-        for j, rr in enumerate(np.linspace(r_in + 2.6, r_fc - 1.9, 2 if (r_fc - r_in) > 8 else 1)):
-            bed(n * rr - t * sg * (wside(-sg, rr) - 0.75) + UP * (F0 + H), n, t * sg)
-        # a table with two benches near the middle of the hearth side, toward the front door
-        tc = n * (side_r + (r_fc - r_in) * 0.22) + t * sg * (wside(sg, side_r) - 2.4) + UP * (F0 + H)
-        bbox(vis, "sunwood", tc + UP * 0.78, [n, UP, t], [1.1, 0.06, 0.55], 0.03, 1.0, col=True)
-        for x in (-0.9, 0.9):
-            for z in (-0.42, 0.42): box_geo(vis, "sunwood_dk", tc + n * x + t * z + UP * 0.37, [n, UP, t], [0.06, 0.37, 0.06], tile=1.0)
-        for z in (-0.95, 0.95): bbox(vis, "sunwood", tc + t * z + UP * 0.45, [n, UP, t], [1.0, 0.05, 0.18], 0.02, 1.0, col=True)
-        lantern(vis, tc + UP * 1.08, 0.55)
-        # a bookshelf on the hammock side, by the inner door
-        bc = n * (r_in + 1.4) - t * sg * (wside(-sg, r_in + 1.4) - 0.3) + UP * (F0 + H)
-        bbox(vis, "sunwood_dk", bc + UP * 1.2, [n, UP, t], [0.9, 1.2, 0.3], 0.03, 1.0, col=True)
-        for sh in range(4):
-            yb = 0.25 + sh * 0.58; x = -0.78
-            bbox(vis, "sunwood", bc + UP * yb, [n, UP, t], [0.86, 0.03, 0.32], 0.01, 1.0)
-            while x < 0.75:
-                bw = rng.uniform(0.05, 0.11); bh = rng.uniform(0.3, 0.45)
-                tint(rng.choice([(1.4, 0.5, 0.45), (0.5, 0.9, 1.3), (1.3, 1.1, 0.5), (0.7, 1.2, 0.6), (1.1, 0.6, 1.3)]))
-                box_geo(vis, "book", bc + n * (x + bw / 2) + UP * (yb + 0.03 + bh / 2) - t * sg * 0.04, [n, UP, t], [bw / 2, bh / 2, 0.2], tile=0.5)
-                x += bw + 0.012
-            tint([1, 1, 1])
-        for rr in (r_in + 0.9, r_fc - 0.9):
-            leaves(vis, n * rr + t * sg * (wside(sg, rr) - 0.6) + UP * (F0 + H + 0.45), 0.5, 6)
-            bbox(vis, "sunwood_dk", n * rr + t * sg * (wside(sg, rr) - 0.6) + UP * (F0 + H + 0.22), [n, UP, t], [0.3, 0.22, 0.3], 0.05, 1.0)
+        fl = F0 + H + (FT0 if k == 0 else 0.0)
+        # the fireplace against the hearth-side wall, its chimney breast in stone courses up to the ceiling; the fire is the page's
+        wf = wside(sg, side_r); ch = n * side_r + t * sg * (wf - PM["fireplace"]["size"][2] / 2 + 0.25)
+        prop("fireplace", ch + UP * fl, -t * sg)
+        FIRES.append([float(v) for v in (ch - t * sg * 0.2 + UP * (fl + 0.17))] + [0.0])
+        cc = n * side_r + t * sg * (wf - 0.2)
+        for j in range(int(math.ceil(ceil - 2.45))):
+            prop("chimney", cc + UP * (fl + 2.42 + j * 1.0), -t * sg, solid=j == 0)
+        if ceil > 3.5: box_solid(cm, cc + UP * (fl + 2.42 + (ceil - 2.42) / 2), [n, UP, t], [1.15, (ceil - 2.42) / 2, 0.3])
+        # two beds along the other wall, a rug, a table with benches by the fire, a bookshelf by the stair door, plants + a barrel
+        for j, rr in enumerate(np.linspace(r_in + 2.4, r_fc - 1.9, 2 if (r_fc - r_in) > 8 else 1)):
+            prop("bed", n * rr - t * sg * (wside(-sg, rr) - 0.68) + UP * fl, t * sg if j % 2 == 0 else t * sg)
+        tc = n * (side_r + (r_fc - r_in) * 0.24) + t * sg * (wside(sg, side_r) - 2.1) + UP * fl
+        prop("table", tc, t * sg)
+        for z in (-0.82, 0.82): prop("bench", tc + t * z, t * sg if z < 0 else -t * sg)
+        prop("shelf", n * (r_in + 1.25) - t * sg * (wside(-sg, r_in + 1.25) - 0.22) + UP * fl, t * sg)
+        for rr in (r_in + 0.7, r_fc - 0.75):
+            prop("pot", n * rr + t * sg * (wside(sg, rr) - 0.4) + UP * fl, -t * sg)
+        prop("barrel", n * (r_fc - 0.8) - t * sg * (wside(-sg, r_fc - 0.8) - 0.45) + UP * fl, -n)
         # a banner on the hammock-side wall + string lights across the room
         bt = n * side_r - t * sg * (wside(-sg, side_r) - 0.05) + UP * (F0 + yc - 0.5)
         banner(vis, bt, -t * -sg, 1.4, min(3.4, ceil - 1.8))
@@ -710,8 +723,9 @@ def hall(T, hs, idx):
         for x in (-Lf / 3.2, Lf / 3.2):
             win(vis, n * (r_fc + 0.02) + t * x + UP * (F0 + H + 1.7), n, t, 1.1, 1.4, shutters=True)
             win(vis, n * (r_fc - WALL_T - 0.05) + t * x + UP * (F0 + H + 1.7), -n, -t, 1.1, 1.4, frame=False)
-            bbox(vis, "sunwood", n * (r_fc - WALL_T - 0.35) + t * x + UP * (F0 + H + 0.45), [n, UP, t], [0.3, 0.06, 0.75], 0.02, 1.0, col=True)
-        for sg in (-1, 1): leaves(vis, n * side_r + t * sg * (wside(sg, side_r) - 0.5) + UP * (F0 + H + 0.45), 0.45, 6)
+            bbox(vis, "sunwood", n * (r_fc - WALL_T - 0.3) + t * x + UP * (F0 + H + 0.21), [n, UP, t], [0.3, 0.21, 0.78], 0.04, 1.0, col=True)   # window seat box
+            prop("cushion", n * (r_fc - WALL_T - 0.3) + t * x + UP * (F0 + H + 0.42), -n, solid=False)
+        for sg in (-1, 1): prop("pot", n * side_r + t * sg * (wside(sg, side_r) - 0.45) + UP * (F0 + H), -t * sg)
     # outside the hall's front: framing posts at the corners + a sign lantern
     for sg in (-1, 1):
         cc = polar(az + sg * hh, hs["Rf"], F0 + H)
@@ -721,6 +735,7 @@ def hall(T, hs, idx):
 def tier(T):
     hl = tier_houses(T)
     for i, hs in enumerate(hl): house(T, hs, i)
+    if T["k"] == 0: HALLS0[:] = [hs["poly"] for hs in hl if hs.get("hall")]
     tier_floor(T); tier_roof(T, hl)
     # (v11b: the passages are halls now - their doors are built with the room)
     for az in []:
@@ -946,7 +961,7 @@ if __name__ == "__main__":
     Geo_empty = Geo(); Geo_empty.add("sunwood", np.zeros((3, 3)) + [0, F0 - 5, 0], np.tile([0, 1.0, 0], (3, 1)), np.zeros((3, 2)), np.array([[0, 1, 2]]))
     write_visual("own_th_houses", Geo_empty)
     sky()
-    meta["furniture"] = FURN
+    meta["furniture"] = FURN; meta["props"] = PROPS; meta["fires"] = FIRES
     meta.update(dict(ramp=[RAMP_AZ0, RAMP_RISE, RAMP_R0, RAMP_R1], tiers=[{k: v for k, v in T.items()} for T in TIERS], look=[LOOK_H, LOOK_R],
                      door=[DOOR_AZ, DOOR_HW, DOOR_H], bridge_az=BRIDGE_AZ, gp=[GP_R, GP_RAD], core=[R_IN, R_CORE]))
     save_meta("own_treehouse", meta)

@@ -630,3 +630,107 @@ T0 (2026-12-08 20:40): change T0 next session (or re-unpack first).
 - Tests: `node test/run_test2_v11.js` (45 PASS), `BOTSONLY=1 sim.py quick` 16/16, tmp/bots11.py (climb 0 fails, every treehouse
   hall, lookout -> sky bridge -> glyde point, updraft catch ring + landing).
 - Not done / ideas: canopy clusters in front of the Glyde Point were NOT raised; wd_rest exists but is unused.
+
+---------------------------------------------------------------------------------------------------------------------------------
+## 10. HANDOFF FOR THE NEXT AI (written 2026-12-09 ~03:00, v11b) - READ SECTIONS 8.0, 9 AND THIS WHOLE SECTION FIRST
+
+The previous AI ran out of credits. Everything is pushed to branch **`v11-treehouse`** (NOT main). The live game loads models from
+`raw.githubusercontent.com/dinopawnz/nightglyders/main/`, so the user's live world is still v10.1. Test page that loads from the branch:
+`nightglyders_v11test.html` (same as nightglyders.html, BASE -> /v11-treehouse/). The previous AI's attempt to push to main was blocked
+by a safety check; ASK THE USER before pushing/merging to main ("push it to main" or he merges the branch on GitHub himself).
+GitHub IS connected now (add_repo dinopawnz/nightglyders with access "push" worked).
+
+### 10.1 What the user said this session (his words, keep honouring them)
+- "the tree house needs to match the quality of the rest of the build and be beautiful, not primitive. needs to look AAA"
+- "also looks a little weird with all that empty space under it" (-> no stilts; stacked houses)
+- "use blender" (no Meshy credits for the treehouse)
+- "is there stairs inside the treehouse to get up and down? ... make the inside nice as well"
+- "dont reuse that lantern lit core. its everywhere already...come up with your own assets" (-> own paper lanterns, stained glass,
+  panelled tower with gold sun medallions; NO seed_lantern / Meshy hearth / hammock in the treehouse)
+- "can we use nicer fire for the fireplace? ... in my spire build or in my dippys princess castle" (-> done: castle fire, see 10.3)
+- "i told you i dont want primitive items and yet i see a bunch inside the treehouse. make sure you used your best blender skills to
+  detail everything inside the tree house nicely and make sure players are able to get around the tree house easily. make sure there
+  is no zfighting anywhere and make sure nothing looks out of place"  <- THIS IS THE OPEN TASK (10.4)
+He has NOT tested v11 in Otherside yet. He wants plain non-technical explanations, files as chat attachments + preview pictures.
+
+### 10.2 Rebuilding the working folder (/home/claude/ng is gone in a new session)
+1. Clone: `git clone --depth 1 -b v11-treehouse https://github.com/dinopawnz/nightglyders /home/claude/nightglyders` (after add_repo).
+2. Make /home/claude/ng: scripts/ test/ = src/scripts, src/test; meshy/ = src/data/*.json; meshy/v3 = src/data/v3; tex/ texcache/ fonts/
+   = src/tex, src/texcache, src/fonts; snd/ = the repo's *.mp3; `echo '{"RB_PTS":[[0,0],[1,0]],"RI_PTS":[[0,0],[1,0]]}' > ng/layout.json`
+   (nglib/words need it).
+3. Unpack every repo `*.glb.gz` into ng/meshy/v3/*.glb with src/tools/unpack.mjs (node + npm i @gltf-transform/core
+   @gltf-transform/extensions @gltf-transform/functions meshoptimizer; `node unpack.mjs X.glb.gz out.glb`, run 8 in parallel).
+   Unpacked visuals are INTERLEAVED (byteStride 32/40): any reader must honour byteStride (sim.py and own_updraft.py already do).
+4. Tools: `python3.11 -m venv /home/claude/bvenv; bvenv/bin/pip install bpy pygltflib numpy shapely trimesh mapbox_earcut pillow`;
+   `pip install --break-system-packages pygltflib numpy shapely trimesh mapbox_earcut`; `npm i -g gltfpack`; `cd ng && npm i` (jsdom).
+5. own_pack.py: a model is re-packed only if meshy/v3/X.glb is newer than T0 or not in the repo. SET T0 to the time you finished
+   unpacking (edit the T0 line in scripts/own_pack.py) or everything you unpacked gets re-packed (bigger downloads).
+6. IMPORTANT ORDER for own_updraft.py: it CUTS the hole into own_island.glb / own_cave.glb. Run it only on UN-cut originals: the
+   repo's own_island.glb.gz / own_cave.glb.gz on branch v11-treehouse are ALREADY CUT. Original uncut ones are on main. If you must
+   re-run it: unpack own_island / own_cave from MAIN first. Then re-run own_solid for both (see 10.5).
+
+### 10.3 What v11b added after section 9 (all on the branch)
+- **Treehouse = scripts/own_th2.py** (bvenv). Halls (walk-through rooms) at every stair passage (T0 halls at az 90, 30, 215; T1-T3
+  at the stair joins). Half-timbered plaster interiors, panelled tower with gold sun medallions, stained glass toward the atrium,
+  paper lanterns (3 colours) everywhere instead of box lanterns, ground tier floors are real 8 cm decks (FT0) - veranda deck
+  excludes the hall footprints, atrium deck ends at WALL_IN, hall floor = hall footprint (no overlapping planes).
+- **Blender props = scripts/own_props.py** (bvenv; real bmesh modelling + bevel/subsurf/solidify, lathe-turned parts, draped quilt):
+  own_th_bed, _table (bowl, fruit, mugs, candle), _bench, _shelf (books from a spine atlas, jars), _fireplace (individual
+  bevelled stones, lintel, jambs, slab hearth, mantel on corbels, candles, vase, logs, embers), _chimney (1 m stone course, stacked
+  to the ceiling), _pot (terracotta + leaf rosette + flowers), _flowerbox (window boxes), _rug (thick, fringed), _barrel,
+  _cushion. Sizes -> meshy/v3/own_props.json. own_th2.py places them with prop(name, pos, inward) -> own_treehouse.json "props"
+  [file,x,y,z,ry] + a closed box solid each; world2.js instances them in ZONES.t (only players up there get them).
+- **Fire**: the castle's flame cards `citadel_fx_fire.glb` (from github dinopawnz/castle) + `fire_crackle.mp3` (12042 ms loop).
+  own_treehouse.json "fires" [x,y,z,ry]; world2.js makes two crossed copies per fireplace with flickering sy/sx anims + loopSound.
+- Updraft: sinkhole lip edge dips below the grass (-0.12), arena landing 14 cm below the lily pad (no coplanar overlap).
+- Tests that pass on the branch: `node test/run_test2_v11.js` (no FAIL), test/bots11.py (climb 182 jumps 0 fail; stair to lookout;
+  every hall -> balcony; lookout -> sky bridge -> glyde point; updraft catch ring + landing), test/bots11b.py (crown gate -> hall 30 ->
+  atrium; hatch -> front hall -> lift door; back hall 215 -> atrium; atrium -> stair foot) - all PASS.
+- Previews in src/climb/: th2_hero.png, hall4.png (ground hall with props + fire), props.png / props2.png (prop showcase).
+
+### 10.4 STILL TO DO (in this order)
+1. **Z-fighting in the treehouse** (the user explicitly asked "no zfighting anywhere"). test/zf.py (bvenv; dense rays round the
+   treehouse/climb/sinkhole, split by material, ignores rays starting inside solids) found, at < 5 cm:
+   - own_treehouse siding* + window  (~165 spots): win() puts the glass only 3 cm in front of the wall (`q = c + n * 0.03`) and the
+     inner hall windows 5 cm in front of the plaster. FIX: move the glass to >= 6 cm proud (and the frame boxes to stay in front of it),
+     or better recess it: glass 2 cm BEHIND a cut opening (needs holes in the wall grid) - simplest is +0.07 and frame at +0.1.
+   - siding* + sunwood_dk / sunwood (~50): the plinth / top plate / belt beam boxes (bbox in house(): offsets n*0.06..0.09 with half
+     depth 0.1-0.13 -> their back faces sit ON the wall) and the shutters; and door plank boxes (door(): n*0.06, half 0.05 -> back
+     face 1 cm from the wall). FIX: give every trim piece its back face >= 3 cm INSIDE the wall (intersect, never touch) or >= 6 cm out.
+   - sunwood + sunwood (17): overlapping beams / posts (e.g. hall corner posts vs house corner posts at the same spot).
+   - own_island moss_top + own_sinkhole moss (10): the lip's second ring (HR+3.0, y 0.04) is ~3 cm over the grass -> lower it to
+     -0.05 too or raise to +0.12.  own_th_rug + own_treehouse (6): the rug top is 2.4 cm above the floor -> lift_rug to +0.01 base and
+     make the rug 3.5 cm thick, or keep and accept (it is a solid with sides).
+   Re-run test/zf.py until "near-coplanar spots" is ~0 for own_treehouse/own_sinkhole. Also run `bvenv/bin/python scripts/sim.py
+   quick` (its zfight_check + closed-solid gate + 16 bots).
+2. **"No primitive items"**: things in own_th2.py that are still plain boxes/blobs and should become own_props.py models:
+   window frames/sills/shutters (bbox -> a framed window prop with a carved sill and plank shutters), door leaves (5 bbox planks ->
+   a door prop with iron straps + ring handle), the T3 window-seat boxes, the sign board (bbox), lantern bases, railing posts
+   (box_geo -> turned balusters/posts from own_props.turned()), the pavilion/veranda posts (bbox -> carved posts with brackets),
+   the old leaves() blobs (still used by tier_floor? check `grep -n "leaves(" own_th2.py`; replace with the pot/flowerbox props),
+   the stools of the climb are fine. Keep triangle count sane: own_treehouse.glb ~273k tris + props (instanced) ~32k unique.
+3. **Navigation polish** (user: "make sure players are able to get around the tree house easily"): bots pass, but add wayfinding:
+   small carved arrow/word signs at the atrium ("Up to the Lookout", "Balcony", "Lift") - make new words with scripts/words4.py
+   (Cinzel gold), place in ZONES.t; make sure no prop blocks a door (beds/table/barrel are along the side walls; check hall4.png);
+   check the stair's railing gaps line up with each hall door (they do: ramp gaps +-15 deg at the joins).
+4. **Re-render previews** (scripts/own_render.py; for props/fires make a temp city json with the "props"/"fires" from
+   own_treehouse.json as items - see how /tmp/city_th.json was built in this session: items {'f':file,'t':[[x,y,z,0,ry,0,1,1,1]]};
+   fire = two citadel_fx_fire items scale 0.95 ry 0 and 0.78 ry 90) and send them + nightglyders_v11test.html to the user.
+5. Ask the user to test in Otherside: the lift to "Treehouse", the climb (starts at the glowing stools left of the Root Hall
+   entrance, sign "The Climb"), the 3 riding moths, the hatch, the Updraft (sinkhole left of the lantern path), the halls, fire sound,
+   Glyde Point. Then merge/push to main with his OK (copy out2/* + nightglyders.html (BASE main) to the repo root).
+6. Nice-to-have from section 9: raise the canopy_cluster filler leaves in front of the Glyde Point if the view is blocked in game;
+   "Rest" signs (wd_rest) at the climb's rest ledges.
+
+### 10.5 Build order cheat-sheet (from /home/claude/ng)
+  python3 scripts/own_suntex.py            (textures; also: own_suntex sunbark/rug/paper/stained/plaster/props_tex helpers)
+  bvenv/bin/python scripts/own_props.py     -> own_th_* props + own_props.json   (BEFORE own_th2.py: it reads own_props.json)
+  python3 scripts/own_crown.py              -> own_crown(+_col)
+  bvenv/bin/python scripts/own_th2.py       -> own_treehouse(+_col), own_th_door, own_sky_gold, own_treehouse.json (~2 min, AO bake)
+  bvenv/bin/python scripts/own_climb.py build   (needs the page built first: it loads sim's COL) -> own_climb, own_climb_top, _col, json
+  python3 scripts/own_updraft.py            (ONLY on uncut island/cave, see 10.2.6) then:
+  bvenv/bin/python scripts/own_solid.py -- meshy/v3/own_island.glb meshy/v3/own_island_col.glb --tris 20000 --thick 2.0 --tmin 0.3  (same for own_cave)
+  bridges with rail gaps: see the inline script in section 9 / own_small.bridge(gaps=...) + own_solid --tris 8000 --thick 0.5 --tmin 0.05
+  python3 scripts/make_mml.py -> nightglyders2.html ; python3 scripts/own_pack.py -> out2/ ; node test/run_test2_v11.js
+  Deliver: copy out2/* + nightglyders2.html (as nightglyders.html) into the repo; commit; push (branch, or main with the user's OK).
+  Commit messages end with: Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

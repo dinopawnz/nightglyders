@@ -204,3 +204,45 @@ def plaster():
     m = fbm(base=4, octaves=6, seed=181); m2 = fbm(base=30, octaves=3, seed=182)
     C = lerp(col(214, 186, 150), col(246, 228, 196), 0.5 + 0.22 * m + 0.08 * m2)
     save("own_plaster_c", C); save("own_plaster_n", normal_map(m * 0.6 + m2 * 0.25, 1.0), 92)
+
+# ------------------------------------------------------------------ v11b prop textures: quilt, book spines, leaves, terracotta, iron
+def props_tex():
+    r_ = np.random.default_rng(9)
+    # QUILT: patchwork squares (warm reds, golds, plums, creams) with stitched seams; one tile = 1 m
+    n = 512; C = np.zeros((n, n, 3)); k = 8; s = n // k
+    pal = [col(170, 50, 50), col(220, 160, 70), col(120, 60, 130), col(236, 214, 170), col(70, 110, 150), col(190, 100, 60)]
+    for i in range(k):
+        for j in range(k):
+            c = pal[int(r_.integers(0, len(pal)))]; blk = np.ones((s, s, 3)) * c
+            pat = int(r_.integers(0, 3)); yy, xx = np.mgrid[0:s, 0:s] / s
+            if pat == 1: blk = np.where(((xx + yy) % 0.25 < 0.08)[..., None], blk * 0.8, blk)
+            if pat == 2: blk = np.where((np.hypot(xx - 0.5, yy - 0.5) < 0.22)[..., None], pal[int(r_.integers(0, len(pal)))], blk)
+            C[i * s:(i + 1) * s, j * s:(j + 1) * s] = blk
+    seam = (np.mgrid[0:n, 0:n][0] % s < 3) | (np.mgrid[0:n, 0:n][1] % s < 3)
+    stitch = ((np.mgrid[0:n, 0:n][0] % s == 6) | (np.mgrid[0:n, 0:n][1] % s == 6)) & ((np.mgrid[0:n, 0:n][0] + np.mgrid[0:n, 0:n][1]) % 8 < 4)
+    C = np.where(seam[..., None], C * 0.55, C); C = np.where(stitch[..., None], col(245, 230, 200), C)
+    C = C * (0.92 + 0.08 * fbm(n=n, base=20, octaves=3, seed=191))[..., None]
+    save("own_quilt_c", C)
+    # BOOKS: 16 spines across the tile (u), v = up the spine; gold bands + a title block
+    w, h = 512, 256; C = np.zeros((h, w, 3)); bw = w // 16
+    bpal = [col(130, 30, 30), col(40, 70, 120), col(40, 100, 60), col(110, 70, 30), col(90, 40, 110), col(160, 120, 50), col(30, 30, 40), col(150, 70, 60)]
+    for b in range(16):
+        c = bpal[int(r_.integers(0, len(bpal)))] * r_.uniform(0.8, 1.15); blk = np.ones((h, bw, 3)) * c
+        yy = np.arange(h)[:, None]
+        for y0 in (int(h * 0.12), int(h * 0.82)): blk[y0:y0 + 6] = col(230, 180, 80)
+        blk[int(h * 0.4):int(h * 0.58), 4:bw - 4] = blk[int(h * 0.4):int(h * 0.58), 4:bw - 4] * 0.6 + col(230, 190, 110) * 0.4
+        shade = 0.75 + 0.25 * np.sin(np.linspace(0, math.pi, bw))[None, :, None]
+        C[:, b * bw:(b + 1) * bw] = blk * shade
+    save("own_book_c", np.clip(C, 0, 1))
+    # LEAF: green with a midrib and veins (u across the leaf, v along it)
+    w = h = 256; u, v = np.meshgrid(np.linspace(-1, 1, w), np.linspace(0, 1, h))
+    base = lerp(col(40, 110, 40), col(120, 190, 80), 0.5 + 0.5 * v)[...] if False else None
+    C = np.zeros((h, w, 3)) + col(56, 130, 50)
+    C = lerp(C, col(130, 200, 90), (1 - np.abs(u)) * 0.5)
+    rib = np.exp(-(u / 0.03) ** 2); veins = np.exp(-(((np.abs(u) * 1.2 - (v * 4) % 1 * 0.9) / 0.05) ** 2)) * (np.abs(u) < 0.9)
+    C = lerp(C, col(190, 230, 140), np.clip(rib * 0.8 + veins * 0.35, 0, 1))
+    save("own_leaf_c", C)
+    # TERRACOTTA
+    m = fbm(base=6, octaves=5, seed=192)
+    save("own_terra_c", lerp(col(150, 70, 40), col(205, 115, 70), 0.5 + 0.25 * m))
+if __name__ == "__main__" and "props" in __import__("sys").argv: props_tex()
