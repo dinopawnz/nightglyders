@@ -437,3 +437,12 @@ leaf tops, none on our floors); walk-throughs 39; flicker 1.  Pack 118 MB, 42 MB
 - Touching any pad while nothing is running opens the crews by itself (no `play` needed). A coloured pad sets that crew,
   plays a chime, and shows the crew moth plus the crew word over your head. `start` counts anyone who touched a pad in the last 20 s.
 - No model changed, so VER stays ?v=9 and nothing is re-downloaded.
+
+### 7e. v10 - crew pads that detect you, lift call pads, panel order
+- Crew pads: each lily pad now carries three invisible JOIN BOXES 8 cm proud of its top (the Spire team-slab method), listening to
+  collisionstart AND collisionmove (fires every 90 ms while you stand there). Standing on one opens the crews if nothing is running,
+  picks that pad's crew, chimes and shows your crew moth + word. The boxes leave with the colliders when the floor drops.
+- Lift: a CALL PAD at every landing, 8 m out from the shaft on the floor (small glowing lily pad + floating "Call the Lift" sign,
+  wd_call). Step on it (invisible box, same method) or click the sign and the pod comes. Ignored while the pod is already open there.
+- The panel inside the pod now reads bottom-to-top like the tree: The Hollow at the bottom, Glyder Village on top.
+- Only new file: wd_call.glb.gz (VER stays ?v=9).

@@ -414,7 +414,7 @@
     // the panel inside: the floors' names - click one (a click box over each name)
     const PANEL = el("m-group", { y: EV.floor + 1.2, z: -EV.s * 0.42 }, TURN);
     EV.stops.forEach(([name], k) => {
-      const y = (EV.stops.length - 1 - k) * 0.55;
+      const y = k * 0.55;                                  // v10: the Hollow at the bottom, Glyder Village on top
       model("wd_" + name, Object.assign({ y, x: 0 }, S3(0.36)), PANEL);
       const hb = hitBox({ y, z: 0.05, width: 1.6, height: 0.5, depth: 0.25 }, PANEL);
       on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
@@ -422,13 +422,26 @@
     const hum = el("m-group", {}, POD);
     // landings: a lily-pad shield stands across the bridge end while the pod is away; the floor hole at the Root Hall is closed by a
     // lily pad that slides aside when the pod comes through; a lantern at every landing calls the pod (click box round it)
+    const CALL_R = 8.0;
+    // stepping on a call pad: only when the pod is somewhere else (or shut here) - people walking out of the pod don't hold it
+    function callFrom(k, id) { const l = LAND[k]; if (now() - l.callT < 2500) return; if (k === E.at && !E.busy && E.open) return;
+      if (E.busy && E.target === k) return; l.callT = now(); request(k, id); sfx("ng_tick.mp3", 0, STOPS[k] + 1, 0, 0.6); }
     const LAND = EV.stops.map(([name, y, az, gate, call, zn], k) => {
       let g = null;
       if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("own_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
       const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)); model("seed_lantern", S3(2.0), lg);
       const hb = hitBox({ y: -1.3, width: 2.2, height: 3.0, depth: 2.2 }, lg);
       on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
-      return { name, y, gate: g, gy: gate ? gate[1] : 0, lg, glow: null };
+      // v10: CALL PAD - a small glowing lily pad on the floor 8 m out from the lift with "Call the Lift" over it.
+      // Step on it (or click the words) and the pod comes to this floor. Detected Spire-style: an invisible box 6 cm proud of the pad.
+      const cv = el("m-group", { y, ry: 90 - az }, zoneGroup(zn)), cs = el("m-group", { y, ry: 90 - az }, STAGE);
+      model("own_pad_lit", { z: CALL_R, y: 0.06 - 0.154, sx: 1.25, sy: 0.2, sz: 1.25 }, cv);
+      const wb = el("m-group", { z: CALL_R, y: 2.5 }, cv); anim(wb, "y", 2.35, 2.65, 3200, { pingPong: true, easing: "easeInOutSine" }); model("wd_call", S3(0.36), wb);
+      const step = pad({ z: CALL_R, y: 0.06 - 0.15, width: 1.7, height: 0.3, depth: 1.7, "collision-interval": 90 }, cs);
+      const onStep = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number") return; callFrom(k, id); };
+      on(step, "collisionstart", onStep); on(step, "collisionmove", onStep);
+      on(hitBox({ z: CALL_R, y: 2.5, width: 2.4, height: 0.9, depth: 0.4 }, cs), "click", (e) => request(k, e.detail && e.detail.connectionId));
+      return { name, y, gate: g, gy: gate ? gate[1] : 0, lg, glow: null, callT: -1e9 };
     });
     const LID = el("m-group", { y: EV.lid.y }, STAGE), LIDX = el("m-group", { z: 0 }, LID);
     model("own_pad", S3(EV.lid.s), LIDX); colModel("own_pad_col", Object.assign({ "collision-interval": 150 }, S3(EV.lid.s)), LIDX);
@@ -524,7 +537,13 @@
       const y0 = PADY + (mid ? 0.12 : crew ? 0.06 : 0);
       const g = el("m-group", { x: dx, y: y0, z: dz, ry: a }, ARENA);
       model(crew ? "own_pad_" + crew : "own_pad", S3(A.pad_s), g);
-      return { g, y0, crew, col: colModel("own_pad_col", S3(A.pad_s), g) };
+      // v10: the JOIN BOXES (the Spire's team slab): three invisible boxes 8 cm proud of the pad's top, inside its round edge.
+      // Standing on them is what picks your crew - they fire every 90 ms while you stand there.
+      const TOP = A.pad_top * A.pad_s, R = 0.93 * A.pad_s, jg = el("m-group", { y: TOP + 0.08 - 0.15 }, g);
+      const join = [pad({ width: 1.414 * R * 0.98, height: 0.3, depth: 1.414 * R * 0.98 }, jg),
+        pad({ width: 1.78 * R, height: 0.3, depth: 0.9 * R }, jg), pad({ width: 0.9 * R, height: 0.3, depth: 1.78 * R }, jg)];
+      join.forEach((j) => j.setAttribute("collision-interval", "90"));
+      return { g, y0, crew, jg, join, col: colModel("own_pad_col", S3(A.pad_s), g) };
     });
     const PERCH_LO = CF - A.perch_top * A.perch_s - 9, PERCH_HI = CF + 1.2 - A.perch_top * A.perch_s;
     const PERCH = A.perches.map(([x, z], i) => {
@@ -571,8 +590,8 @@
     function floorDrop(down) {
       floorDown = down;
       PET.forEach((pt, k) => later(k * 60, () => glide(pt.g, "y", down ? pt.y0 : pt.y0 - 16, down ? pt.y0 - 16 : pt.y0, down ? 1100 : 2600, down ? "easeInQuad" : "easeInOutSine")));
-      if (down) { PET.forEach((pt) => pt.col.setAttribute("y", "-400")); P.forEach((p) => (p.padN = 0)); }
-      else later(2700, () => { if (!floorDown) PET.forEach((pt) => pt.col.setAttribute("y", "0")); });
+      if (down) PET.forEach((pt) => { pt.col.setAttribute("y", "-400"); pt.jg.setAttribute("x", "9999"); });
+      else later(2700, () => { if (!floorDown) PET.forEach((pt) => { pt.col.setAttribute("y", "0"); pt.jg.setAttribute("x", "0"); }); });
     }
     function play() {
       stopGame(true);
@@ -666,30 +685,28 @@
       onPos(p) {
         if (G.ph !== "lobby") return;
         if (G.rematch) { const c = G.rematch[p.id]; if (c) mark(p, c); return; }
-        if (p.padN > 0) return;                                                      // standing on a pad: the pad decides
+        if (now() - (p.padT || 0) < 1500) return;                                    // standing on a pad: the pad decides
         if (inArena(p) && p.y > CF - 1) { const c = crewOf(p.x, p.z); if (c !== p.pick) { p.pick = c; mark(p, c); } }
         else if (p.pick && now() - (p.padT || 0) > 20000) { p.pick = null; mark(p, null); }
       },
     };
     // v10: the LILY PADS THEMSELVES pick your crew (a touch, like the roosts) - no position tracking needed,
     // and touching one when nothing is running opens the crews by itself. You hear a chime and see your crew over your head.
-    const joined = (p) => !!p.pick && ((p.t && now() - p.t < 4000 && inArena(p)) || p.padN > 0 || now() - (p.padT || 0) < 20000);
+    const joined = (p) => !!p.pick && ((p.t && now() - p.t < 4000 && inArena(p)) || now() - (p.padT || 0) < 20000);
     PET.forEach((pt) => {
-      pt.col.setAttribute("collision-interval", "100");
       const wx = AC[0] + Number(pt.g.getAttribute("x")), wz = AC[1] + Number(pt.g.getAttribute("z"));
-      on(pt.col, "collisionstart", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined || REMOTES.has(id)) return;
-        const p = pl(id); p.padN = (p.padN || 0) + 1; p.padT = now();
+      const touch = (e) => { const id = e.detail && e.detail.connectionId; if (typeof id !== "number" || REMOTES.has(id)) return;
+        const p = pl(id); p.padT = now();
         if (G.ph === "idle" && !G.rematch) hostMsg(play());
         if (G.ph !== "lobby") return;
-        if (G.rematch) { const c = G.rematch[p.id]; if (c) mark(p, c); return; }
+        if (G.rematch) { const c = G.rematch[p.id]; if (c && p.pick !== c) { p.pick = c; mark(p, c); } return; }
         const fresh = p.t && now() - p.t < 1500;
         if (!fresh) { p.x = wx; p.y = CF; p.z = wz; moveMark(p); moveSign(p); }          // no live position: show it over the pad
         const c = pt.crew || (fresh ? crewOf(p.x, p.z) : null);
         if (!c || c === p.pick) return;
         p.pick = c; mark(p, c); sign(p, "wd_" + c, 2500); sfx("ng_safe.mp3", wx, CF + 1, wz, 0.5);
-      });
-      on(pt.col, "collisionend", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return;
-        const p = pl(id); p.padN = Math.max(0, (p.padN || 0) - 1); p.padT = now(); });
+      };
+      pt.join.forEach((j) => { on(j, "collisionstart", touch); on(j, "collisionmove", touch); });
     });
     every(1000, () => { if (G.ph === "lobby") { const n = {}; CREWS.forEach((c) => (n[c] = 0)); P.forEach((p) => { if (joined(p)) n[p.pick]++; }); boardNum(CREWS.reduce((s, c) => s + n[c], 0)); G.lobby = n; } });
 
