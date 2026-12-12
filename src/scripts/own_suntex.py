@@ -246,3 +246,33 @@ def props_tex():
     m = fbm(base=6, octaves=5, seed=192)
     save("own_terra_c", lerp(col(150, 70, 40), col(205, 115, 70), 0.5 + 0.25 * m))
 if __name__ == "__main__" and "props" in __import__("sys").argv: props_tex()
+
+# ------------------------------------------------------------------ v11c GLASS (no frame in the texture: the kit's bars + casing are geometry)
+def glass():
+    """own_glass: a warm lit room seen through old glass - curtains drawn back to both sides with soft folds, a lamp glow,
+    a darker sill line, a faint sheen streak.  own_glassn: the night sky seen from inside (deep blue, a few stars, frost)."""
+    n = 256; v, u = np.mgrid[0:n, 0:n] / (n - 1.0); v = 1 - v          # u across, v up (v = 0 at the bottom)
+    glow = np.exp(-((u - 0.5) ** 2 * 3.0 + (v - 0.62) ** 2 * 4.0))
+    room = lerp(col(150, 70, 30), col(255, 200, 110), 0.25 + 0.75 * glow)
+    # curtains: two drapes, gathered by a tie at 40 % height, folds = a sine in u that tightens toward the tie
+    for side in (0, 1):
+        x = u if side == 0 else 1 - u
+        edge = 0.2 + 0.1 * np.abs(v - 0.42) ** 1.2 * 2.2                  # the drape's inner edge bows in above and below the tie
+        m = smoothstep(edge + 0.02, edge - 0.01, x)
+        folds = 0.5 + 0.5 * np.sin(x / np.maximum(edge, 0.05) * 9.0 * math.pi)
+        cur = lerp(col(120, 36, 40), col(200, 80, 70), 0.35 + 0.45 * folds + 0.2 * glow)
+        room = lerp(room, cur, m)
+        tie = (np.abs(v - 0.42) < 0.018) & (x < edge)
+        room = np.where(tie[..., None], col(230, 180, 80), room)
+    room = room * (0.82 + 0.18 * smoothstep(0.0, 0.25, v))[..., None]      # a little darker at the bottom (the sill inside)
+    sheen = np.exp(-((u + v * 0.6 - 0.95) ** 2) / 0.004) * 0.18
+    C = np.clip(room + sheen[..., None], 0, 1)
+    save("own_glass_c", C); save("own_glass_e", C * 0.95)
+    sky = lerp(col(10, 14, 48), col(46, 58, 120), v)
+    r_ = np.random.default_rng(31); st = np.zeros((n, n))
+    for _ in range(26):
+        i, j = r_.integers(0, n, 2); st[max(0, i - 1):i + 2, max(0, j - 1):j + 2] += r_.uniform(0.4, 1.0) * np.array([[0.3, 0.6, 0.3], [0.6, 1, 0.6], [0.3, 0.6, 0.3]])[:min(3, n - i + 1), :min(3, n - j + 1)][:st[max(0, i - 1):i + 2, max(0, j - 1):j + 2].shape[0], :st[max(0, i - 1):i + 2, max(0, j - 1):j + 2].shape[1]]
+    frost = smoothstep(0.75, 1.0, np.maximum(np.abs(u - 0.5), np.abs(v - 0.5)) * 2) * 0.35
+    G = sky + st[..., None] * col(255, 240, 210) + frost[..., None] * col(180, 200, 255)
+    save("own_glassn_c", np.clip(G, 0, 1))
+if __name__ == "__main__" and "glass2" in __import__("sys").argv: glass()

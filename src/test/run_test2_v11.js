@@ -79,6 +79,12 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   console.log("  zone groups visible-to:", Array.from(doc.querySelectorAll("m-group[visible-to]")).map((z) => z.getAttribute("visible-to")).join(" | "));
   // ---- v11: the treehouse, the climb, the updraft
   check(["own_treehouse", "own_crown", "own_climb", "own_sinkhole", "own_sky_gold", "wd_title"].every((n) => all("m-model").some((m) => srcIs(m, n))), "treehouse, crown floor, climb, sinkhole, golden sky and sign are in the world");
+  // v11c: wayfinding words + the furniture, only in the treehouse zone
+  { const inT = (m) => { let e = m; while (e && e !== doc.body) { if (e.getAttribute && e.getAttribute("visible-to") !== null && e.querySelector("m-model[src*='own_sky_gold']")) return true; e = e.parentElement; } return false; };
+    const w = ["wd_lookout", "wd_down", "wd_balcony", "wd_lift"].map((n) => all("m-model").filter((m) => srcIs(m, n)));
+    check(w.every((a) => a.length > 0 && a.every(inT)), "treehouse wayfinding signs (lookout / down / balcony x" + w[2].length + " / lift), only up there");
+    const pr = all("m-model").filter((m) => /own_th_(bed|table|fireplace|shelf)/.test(m.getAttribute("src") || ""));
+    check(pr.length > 10 && pr.every(inT), "treehouse furniture (" + pr.length + " beds / tables / fireplaces / shelves) only up there"); }
   check(!all("m-model").some((m) => srcIs(m, "great_hall") && +((m.parentNode.getAttribute("y")) || m.getAttribute("y") || 0) > 200), "the old crown Lodge is gone");
   { const sky = all("m-model").find((m) => srcIs(m, "own_sky_gold")); const zone = sky.parentNode.parentNode;
     pos(7, 2, 262, 12); await sleep(1300);

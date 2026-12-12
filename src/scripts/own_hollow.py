@@ -137,7 +137,7 @@ def build():
     annulus("x", hole_in, edge, fy, rings_n=10, g=sol)
     annulus("stone", hole_in, edge, fy - 1.2, normal_up=False, rings_n=6)       # underside (seen from the shaft)
     # the shaft's rim: a short stone collar going down
-    collar = np.array([[polar(a, HOLE, y) for a in A3] for y in (fy, fy - 1.2)])
+    collar = np.array([[polar(a, HOLE, y) for a in A3] for y in (fy, 0.02)])      # v11c: stops at the ground (it lay on the island's shaft wall below)
     UVc = np.stack(np.broadcast_arrays(np.linspace(0, 6, len(A3))[None, :], np.array([[0.0], [0.3]])), -1)
     grid(vis, "stone", collar, UVc); p = vis.parts["stone"]
     if np.mean(np.einsum("ij,ij->i", p["N"][-1], -p["V"][-1] * [1, 0, 1])) < 0: p["F"][-1] = p["F"][-1][:, ::-1]; p["N"][-1] = -p["N"][-1]

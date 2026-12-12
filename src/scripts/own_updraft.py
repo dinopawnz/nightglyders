@@ -116,13 +116,13 @@ def sinkhole(ceil_y):
     if np.mean(np.einsum("ij,ij->i", p_["N"][-1], (np.array([HX, 0, HZ]) - p_["V"][-1]) * [1, 0, 1])) < 0: p_["F"][-1] = p_["F"][-1][:, ::-1]; p_["N"][-1] = -p_["N"][-1]
     prism(cm, Point(HX, HZ).buffer(HR + 2.4, 48).difference(Point(HX, HZ).buffer(HR + 0.25, 48)), 0.0, -y_bot)
     # the lip: moss rolling over into the hole, a glowing ring, roots
-    prof = [(HR + 3.4, -0.12), (HR + 3.0, 0.04), (HR + 1.6, 0.1), (HR + 0.5, 0.06), (HR + 0.05, -0.25), (HR - 0.15, -0.8)]
+    prof = [(HR + 3.4, -0.12), (HR + 3.0, 0.13), (HR + 1.6, 0.18), (HR + 0.5, 0.12), (HR + 0.05, -0.25), (HR - 0.15, -0.8)]   # v11c: >= 11 cm over the grass (no flat-on-flat)
     L_ = np.array([ring(r, y) for r, y in prof])
     grid(vis, "moss", L_, np.stack([L_[..., 0] / 3.0, L_[..., 2] / 3.0], -1))
     p_ = vis.parts["moss"]
     if np.mean(p_["N"][-1][:, 1]) < 0: p_["F"][-1] = p_["F"][-1][:, ::-1]; p_["N"][-1] = -p_["N"][-1]
-    sweep(vis, "glow_cyan", ring(HR + 1.1, 0.13), circle(0.06, 4), tile=(3, 1))
-    prism(cm, Point(HX, HZ).buffer(HR + 3.0, 48).difference(Point(HX, HZ).buffer(HR + 0.2, 48)), 0.1, 0.5)
+    sweep(vis, "glow_cyan", ring(HR + 1.1, 0.2), circle(0.06, 4), tile=(3, 1))
+    prism(cm, Point(HX, HZ).buffer(HR + 3.0, 48).difference(Point(HX, HZ).buffer(HR + 0.2, 48)), 0.14, 0.5)
     for k in range(9):                                   # big roots arching over the rim and plunging down the shaft
         a = math.radians(k * 40 + rng.uniform(-8, 8))
         d = np.array([math.cos(a), 0, math.sin(a)]); c = np.array([HX, 0, HZ])
@@ -164,6 +164,7 @@ if __name__ == "__main__":
     ceil_y = max(y for y in ys if y > -60)
     print("cave ceiling at the hole: %.1f (cave surfaces there: %s)" % (ceil_y, [round(v, 1) for v in ys]))
     for name, y0, y1 in (("own_island", -1.0, 1.0), ("own_cave", ceil_y - 8.0, ceil_y + 8.0)):
+        if "sinkonly" in sys.argv: break           # v11c: rebuild only the sinkhole pieces (the island + cave are already cut)
         g = cut(name, y0, y1, HR + 0.15)
         write_visual(name, g)
     sinkhole(ceil_y)

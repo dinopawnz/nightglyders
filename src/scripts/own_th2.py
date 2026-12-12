@@ -26,6 +26,7 @@ from shapely.geometry import Polygon, LineString, Point, box as sbox
 from shapely.affinity import rotate as srot
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+import own_kit as KIT          # v11c: windows, doors, balusters, posts, bulbs, seats, sign - modelled in Blender
 
 F0 = CF
 R_IN, R_CORE = 3.65, 4.6
@@ -60,6 +61,12 @@ def _add(self, mat, V, N, UV, F, UV1=None):
     self.parts[mat].setdefault("T", []).append(np.tile(CUR, (len(np.asarray(V, float).reshape(-1, 3)), 1)))
 Geo.add = _add
 def tint(c): global CUR; CUR = np.asarray(c, float)
+def kit_add(g, piece, c, n, xax=None):
+    """bake a kit piece in: its x -> xax (default: along the wall), y -> up, z -> n (out of the wall)"""
+    c = np.asarray(c, float); n = U(*n)
+    xax = U(*np.cross(UP, n)) if xax is None else U(*xax)
+    up = U(*np.cross(n, xax)); M = np.column_stack([xax, up, n])
+    for m, (V, N, UVk, F) in piece.items(): g.add(m, V @ M.T + c, N @ M.T, UVk, F)
 
 def fix(g, mat, want):
     p = g.parts[mat]; N = p["N"][-1]; V = p["V"][-1]
@@ -72,7 +79,7 @@ def bbox(g, mat, c, ax, half, bev=0.04, tile=1.5, col=False):
     """a bevelled box: centre c, axes ax = (x, y, z) unit vectors, half sizes"""
     c = np.asarray(c, float); a0, a1, a2 = [np.asarray(a, float) for a in ax]
     bev = min(bev, half[0] * 0.45, half[1] * 0.45)
-    if min(half[0], half[1]) < 0.13:             # small pieces: a plain box (12 triangles) - the bevel would not be seen
+    if min(half[0], half[1]) < 0.04:             # tiny pieces: a plain box (12 triangles) - the bevel would not be seen
         box_geo(g, mat, c, [a0, a1, a2], half, tile=tile)
         if col: box_solid(cm, c, [a0, a1, a2], half)
         return
@@ -84,10 +91,11 @@ def beam(g, mat, p0, p1, w=0.25, h=0.3, up=UP, bev=0.05, tile=2.0, col=False):
     if abs(np.dot(u, t)) > 0.95: u = np.cross(t, [1, 0, 0]) if abs(t[0]) < 0.9 else np.cross(t, [0, 0, 1])
     u = U(*(u - t * np.dot(u, t))); s = np.cross(u, t)
     bbox(g, mat, (p0 + p1) / 2, [s, u, t], [w / 2, h / 2, np.linalg.norm(p1 - p0) / 2], bev, tile, col)
-def post(g, p0, h, w=0.24, mat="sunwood", col=True):
+def post(g, p0, h, w=0.24, mat="sunwood", col=True, face=None):
     p0 = np.asarray(p0, float)
-    bbox(g, mat, p0 + UP * h / 2, [np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), UP], [w / 2, w / 2, h / 2], w * 0.22, 1.5, col)
-    bbox(g, "sunwood_dk", p0 + UP * 0.12, [np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), UP], [w / 2 + 0.06, w / 2 + 0.06, 0.12], 0.03, 1.0)
+    nf = np.array([0, 0, 1.0]) if face is None else U(*(np.asarray(face, float) * [1, 0, 1]))
+    kit_add(g, KIT.column(round(float(h), 2), round(float(w), 2)), p0, nf)
+    if col: box_solid(cm, p0 + UP * h / 2, [U(*np.cross(UP, nf)), nf, UP], [w / 2, w / 2, h / 2])
 
 def lantern(g, p, s=1.0, hang=0.0):
     """v11b: the treehouse's OWN light - a paper lantern (round or tall, amber / rose / pale) on bamboo ribs with carved caps
@@ -112,19 +120,24 @@ def railing(g, pts, h=RAIL_H, every=1.9, col=True, balusters=True):
     if len(pts) < 2: return
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
     if L[-1] < 0.4: return
-    sweep(g, "sunwood", pts + UP * h, rounded_rect(0.18, 0.12, 0.05, seg=0), tile=(2.0, 1.0), cap=True)
-    sweep(g, "sunwood", pts + UP * 0.16, rounded_rect(0.12, 0.1, 0.03, seg=0), tile=(2.0, 1.0), cap=True)
-    sweep(g, "glow_gold", pts + UP * (h + 0.075), circle(0.022, 3), tile=(3.0, 1.0))
+    sweep(g, "sunwood", pts + UP * h, HANDRAIL, tile=(2.0, 1.0), cap=True)
+    sweep(g, "sunwood", pts + UP * 0.16, BOTRAIL, tile=(2.0, 1.0), cap=True)
+    sweep(g, "glow_gold", pts + UP * (h + 0.068), circle(0.02, 4), tile=(3.0, 1.0))
     n = max(1, int(round(L[-1] / every)))
+    closed = np.linalg.norm(pts[0] - pts[-1]) < 0.05
     def at(s_): return np.array([np.interp(s_, L, pts[:, i]) for i in range(3)])
-    for k in range(n + 1):
-        q = at(L[-1] * k / n)
-        box_geo(g, "sunwood", q + UP * (h + 0.16) / 2, [np.array([1.0, 0, 0]), UP, np.array([0, 0, 1.0])], [0.08, (h + 0.16) / 2, 0.08], tile=1.0)
+    def tang(s_):
+        a_, b_ = at(max(0.0, s_ - 0.05)), at(min(L[-1], s_ + 0.05)); d_ = (b_ - a_) * [1, 0, 1]
+        return U(*np.cross(d_, UP)) if np.linalg.norm(d_) > 1e-6 else np.array([0, 0, 1.0])
+    for k in range(n if closed else n + 1):
+        sk = L[-1] * k / n
+        kit_add(g, KIT.newel(round(h + 0.22, 2)), at(sk), tang(sk))
     if balusters:
-        nb = int(L[-1] / 0.55)
+        nb = int(L[-1] / 0.46)
         for k in range(1, nb):
-            q = at(L[-1] * k / nb)
-            sweep(g, "sunwood", np.array([q + UP * 0.2, q + UP * (h - 0.06)]), circle(0.032, 3), tile=(1, 1))
+            if abs(((L[-1] * k / nb) / (L[-1] / n) + 0.5) % 1.0 - 0.5) * (L[-1] / n) < 0.16: continue      # (no baluster inside a post)
+            sk = L[-1] * k / nb
+            kit_add(g, KIT.baluster(round(h - 0.26, 2)), at(sk) + UP * 0.2, tang(sk))
     if col:
         for a, b in zip(pts[:-1], pts[1:]):
             d = b - a; Ld = np.linalg.norm(d)
@@ -132,6 +145,8 @@ def railing(g, pts, h=RAIL_H, every=1.9, col=True, balusters=True):
             t = d / Ld; s_ = U(*np.cross(UP, t)); u = np.cross(t, s_)
             box_solid(cm, (a + b) / 2 + u * h / 2, [t, u, s_], [Ld / 2 + 0.05, h / 2, 0.09])
 
+HANDRAIL = [(-0.07, -0.05), (0.07, -0.05), (0.07, -0.005), (0.058, 0.03), (0.034, 0.05), (-0.034, 0.05), (-0.058, 0.03), (-0.07, -0.005)]
+BOTRAIL = [(-0.055, -0.05), (0.055, -0.05), (0.055, 0.02), (0.035, 0.05), (-0.035, 0.05), (-0.055, 0.02)]
 def leaves(g, c, r=0.45, n=5, col=(0.55, 0.85, 0.45)):
     """a little clump of foliage (low-poly blobs) + a few glowing flowers"""
     c = np.asarray(c, float); t0 = CUR.copy(); tint(col)
@@ -167,10 +182,10 @@ def vine(g, p0, length=2.2, wiggle=0.25):
 def string_lights(g, a, b, sag=0.6, n=9):
     a = np.asarray(a, float); b = np.asarray(b, float)
     pts = np.array([a * (1 - f) + b * f - UP * sag * math.sin(math.pi * f) for f in np.linspace(0, 1, 12)])
-    sweep(g, "rope", pts, circle(0.015, 3), tile=(1, 1))
+    sweep(g, "iron", pts, circle(0.009, 4), tile=(1, 1))
     for f in np.linspace(0, 1, n + 2)[1:-1]:
-        q = a * (1 - f) + b * f - UP * sag * math.sin(math.pi * f) - UP * 0.08
-        sweep(g, rng.choice(["glow_gold", "glow_gold", "glow_gold", "glow_pink"]), np.array([q - UP * 0.07, q - UP * 0.02, q + UP * 0.03]), [(0.04 * math.cos(a), 0.04 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 6, endpoint=False)], tile=(1, 1), cap=True)
+        q = a * (1 - f) + b * f - UP * sag * math.sin(math.pi * f)
+        kit_add(g, KIT.bulb(0 if rng.random() < 0.75 else 1), q, U(*((b - a) * [1, 0, 1])) if np.linalg.norm((b - a) * [1, 0, 1]) > 1e-6 else [0, 0, 1.0])
 
 def banner(g, top, n_dir, w=1.6, h=4.2):
     top = np.asarray(top, float); n = U(*n_dir); s = U(*np.cross(UP, n))
@@ -185,8 +200,15 @@ def banner(g, top, n_dir, w=1.6, h=4.2):
     for sg in (-1, 1): sweep(g, "glow_gold", np.array([top + s * sg * (w / 2 + 0.18) + UP * 0.05, top + s * sg * (w / 2 + 0.3) + UP * 0.05]), circle(0.08, 6), tile=(1, 1), cap=True)
 
 def win(g, c, n, t, w, h, shutters=False, box=False, frame=True, glass="window"):
-    """a window set into a wall: glowing glass (a cross mullion is in the texture), a deep bevelled frame, a sill; optional shutters
-    (swung open) and a flower box"""
+    """v11c: a kit window (own_kit.window) set on the wall face c (n = out of the wall): moulded casing, reveal linings, the glass
+    6.5 cm proud inside them, glazing bars, sill + cornice (+ corbels / swung-open shutters); a flower box under some"""
+    c = np.asarray(c, float); n = U(*n)
+    kind = "int" if not frame else ("stained" if glass == "stained" else "ext")
+    corb = kind == "ext" and not box and not shutters and rng.random() < 0.5
+    kit_add(g, KIT.window(round(float(w), 2), round(float(h), 2), kind, shutters=bool(shutters), corbels=bool(corb)), c, n)
+    if box: prop("flowerbox", c - UP * (h / 2 + 0.36) + n * 0.24, n, solid=False)
+    return
+def win_old(g, c, n, t, w, h, shutters=False, box=False, frame=True, glass="window"):
     c = np.asarray(c, float); n = U(*n); t = U(*t)
     q = c + n * 0.03
     Q = np.array([q - t * w / 2 - UP * h / 2, q + t * w / 2 - UP * h / 2, q + t * w / 2 + UP * h / 2, q - t * w / 2 + UP * h / 2])
@@ -206,6 +228,11 @@ def win(g, c, n, t, w, h, shutters=False, box=False, frame=True, glass="window")
         prop("flowerbox", c - UP * (h / 2 + 0.36) + n * 0.24, n, solid=False)
 
 def door(g, c, n, t, w=1.3, h=2.5, lamp=True):
+    """v11c: the kit's arched plank door (own_kit.door) on the wall face c (y = the floor), a lamp beside it"""
+    c = np.asarray(c, float); n = U(*n); t = U(*np.cross(UP, n))
+    kit_add(g, KIT.door(round(float(w), 2), round(float(h), 2)), c, n)
+    if lamp: lantern(g, c + t * (w / 2 + 0.6) + n * 0.42 + UP * (h + 0.2), 0.7, 0.35)
+def door_old(g, c, n, t, w=1.3, h=2.5, lamp=True):
     c = np.asarray(c, float); n = U(*n); t = U(*t)
     for k in range(5):
         x = -w / 2 + (k + 0.5) * w / 5
@@ -260,10 +287,13 @@ def lift_door():
     for k in range(7):
         x = -w + (k + 0.5) * (2 * w / 7)
         bbox(g, "sunwood", np.array([x, DOOR_H / 2, r]), [t, UP, n], [w / 7 - 0.02, DOOR_H / 2, 0.13], 0.02, 1.2)
-    for yy in (0.6, DOOR_H - 0.7): bbox(g, "sunwood_dk", np.array([0, yy, r]), [t, UP, n], [w, 0.12, 0.18], 0.03, 1.0)
+    for yy in (0.6, DOOR_H - 0.7):
+        bbox(g, "sunwood_dk", np.array([0, yy, r]), [t, UP, n], [w, 0.12, 0.18], 0.03, 1.0)
+        for x in np.linspace(-w + 0.15, w - 0.15, 9):          # iron studs along the bands
+            for zz in (1, -1): sweep(g, "iron", np.array([[x, yy, r + zz * 0.18], [x, yy, r + zz * 0.2]]), circle(0.025, 5), tile=(1, 1), cap=True)
     for sg in (-1, 1):
         cc = np.array([sg * 0.72, 2.5, r + 0.19]); ring = np.array([cc + [0.36 * math.cos(a), 0.36 * math.sin(a), 0] for a in np.linspace(0, 2 * math.pi, 17)])
-        sweep(g, "sunwood_dk", ring, circle(0.06, 4), tile=(1, 1)); win(g, cc - [0, 0, 0.03], n, t, 0.52, 0.52, frame=False)
+        kit_add(g, KIT.porthole(0.27), cc - [0, 0, 0.12], n)
     sweep(g, "glow_gold", np.array([[-w + 0.1, 1.4, r + 0.2], [w - 0.1, 1.4, r + 0.2]]), circle(0.04, 4), tile=(3, 1), cap=True)
     box_solid(c2, np.array([0, DOOR_H / 2, r]), [t, UP, n], [w, DOOR_H / 2, 0.2])
     write_visual("own_th_door", g); V, F = c2.arrays(); write_col("own_th_door", V, F)
@@ -392,13 +422,16 @@ def house(T, hs, idx):
         UVw = np.stack([np.broadcast_to((np.arange(nu + 1) / nu * L_ / 3.0)[None, :], (nv + 1, nu + 1)), (Pw[..., 1] - F0) / 3.0], -1)
         grid(vis, "plaster" if inner else SID, Pw, UVw); fix(vis, "plaster" if inner else SID, n)
         if L_ < 1.0: continue
+        if not inner and not is_front: continue        # v11c: a side wall is shared with the next house: its trim would double the
+                                                       # neighbour's (posts / beams on top of each other = flicker); none there
         base = A3 + UP * F0
         # plinth + timber framing (corner posts, floor beam, top plate, braces)
-        bbox(vis, "sunwood_dk", mid + UP * (F0 + y0 + 0.22) + n * 0.06, [t, UP, n], [L_ / 2 + 0.04, 0.22, 0.1], 0.04, 2.0)
-        bbox(vis, "sunwood", mid + UP * (F0 + y1 - 0.18) + n * 0.08, [t, UP, n], [L_ / 2 + 0.06, 0.18, 0.12], 0.04, 2.0)
-        if y1 - y0 > 5.0: bbox(vis, "sunwood", mid + UP * (F0 + y0 + 3.3) + n * 0.09, [t, UP, n], [L_ / 2 + 0.06, 0.15, 0.13], 0.04, 2.0)
+        # (v11c: the beams end INSIDE the corner posts and the posts stop under the top plate - no two faces in one plane)
+        bbox(vis, "sunwood_dk", mid + UP * (F0 + y0 + 0.22) + n * 0.06, [t, UP, n], [L_ / 2 - 0.03, 0.22, 0.1], 0.04, 2.0)
+        bbox(vis, "sunwood", mid + UP * (F0 + y1 - 0.18) + n * 0.08, [t, UP, n], [L_ / 2 - 0.02, 0.18, 0.12], 0.04, 2.0)
+        if y1 - y0 > 5.0: bbox(vis, "sunwood", mid + UP * (F0 + y0 + 3.3) + n * 0.09, [t, UP, n], [L_ / 2 - 0.02, 0.15, 0.13], 0.04, 2.0)
         for e in (A3, B3):
-            bbox(vis, "sunwood", e + UP * (F0 + (y0 + y1) / 2) + n * 0.1 - t * np.sign(np.dot(e - mid, t)) * 0.12, [t, UP, n], [0.17, (y1 - y0) / 2, 0.15], 0.05, 1.5)
+            bbox(vis, "sunwood", e + UP * (F0 + (y0 + y1) / 2 - 0.04) + n * 0.1 - t * np.sign(np.dot(e - mid, t)) * 0.12, [t, UP, n], [0.17, (y1 - y0) / 2 - 0.04, 0.15], 0.05, 1.5)
         # windows (two storeys), a door
         storeys = [y0 + 1.55, y0 + 4.85] if y1 - y0 > 5.6 else [y0 + 1.55]
         nw = max(1, int((L_ - 1.2) / 2.6))
@@ -406,11 +439,13 @@ def house(T, hs, idx):
         door_x = None
         if (is_front or inner) and L_ > 2.6 and (k == 0 or is_front or rng.random() < 0.35):
             door_x = xs[len(xs) // 2] if len(xs) % 2 else 0.0
+        side_wall = not inner and not is_front          # v11c: a wall shared with the next house - nobody sees it, no windows / doors
+        if side_wall: storeys = []; door_x = None
         for si, yy in enumerate(storeys):
             if yy + 0.9 > y1 - 0.3: continue
             if inner and si > 0: continue
             for x in (xs[::2] if inner else xs):
-                if si == 0 and door_x is not None and abs(x - door_x) < 1.3: continue
+                if si == 0 and door_x is not None and abs(x - door_x) < 1.62: continue     # (door surround 0.84 + casing 0.62 + a gap)
                 win(vis, mid + t * x + UP * (F0 + yy + 0.1), n, t, 0.95, 1.25, shutters=(is_front and si == 0 and rng.random() < 0.55),
                     box=(is_front and si == 1 and rng.random() < 0.3), glass=("stained" if inner else "window"))
         if door_x is not None:
@@ -420,6 +455,9 @@ def house(T, hs, idx):
     prism(cm, poly, F0 + front_top, front_top - H)
     tint([1, 1, 1])
 
+SIGNS = []          # v11c: wayfinding words [file, x, y, z, ry, scale] (placed by the page, only for players up here)
+def sign_at(f, p, face, s=0.32):
+    face = np.asarray(face, float); SIGNS.append([f] + [round(float(v), 3) for v in p] + [round(math.degrees(math.atan2(face[0], face[2])), 2), s])
 FT0 = 0.08          # v11b: the ground tier's wooden floors are real decks, 8 cm proud of the stone (no flat-on-flat flicker)
 HALLS0 = []
 def tier_floor(T):
@@ -469,7 +507,7 @@ def tier_floor(T):
             nn = U(*polar(a, 1.0)); top_ = P(a, post_r, H + hh - 0.05)
             for sg in (-1, 1):
                 tt = U(*np.cross(UP, nn)) * sg
-                sweep(vis, "sunwood", np.array([top_ - UP * 0.9, top_ - UP * 0.25 + tt * 0.5, top_ + tt * 0.85]), rounded_rect(0.14, 0.18, 0.04, seg=0), tile=(1, 1), cap=True)
+                sweep(vis, "sunwood", np.array([top_ - UP * 0.9 + tt * 0.06, top_ - UP * 0.25 + tt * 0.5, top_ + tt * 0.85]), rounded_rect(0.14, 0.18, 0.04, seg=1), tile=(1, 1), cap=True)
             lantern(vis, P(a + 180.0 / n, post_r, H + hh - 1.2), 0.75, 0.55)
 
 def tier_roof(T, house_list):
@@ -552,7 +590,7 @@ def dormer(T, hs):
         vis.add("shingle", rp, np.tile(nn, (4, 1)), np.column_stack([np.array([0, rb - rf + 0.75, rb - rf + 0.75, 0]) / 3.0, np.array([1.6, 1.6, 0, 0]) / 3.0]), np.array([[0, 1, 2], [0, 2, 3]]))
         fix(vis, "shingle", UP + t * sg * 0.5)
         beam(vis, "sunwood", Q(rf - 0.5, 0, hp + 0.15), Q(rf - 0.5, sg * (w + 0.45), hw - 0.28), 0.18, 0.22)
-    win(vis, Q(rf, 0, hw - 0.25) + n * 0.02, n, t, 0.85, 0.75)
+    win(vis, Q(rf, 0, hw - 0.25), n, t, 0.85, 0.75)
     sweep(vis, "glow_gold", np.array([Q(rf - 0.55, 0, hp + 0.2), Q(rf - 0.55, 0, hp + 0.55)]), circle(0.07, 6), tile=(1, 1), cap=True)
     tint([1, 1, 1])
 
@@ -612,6 +650,34 @@ def bed(c, along, inward):
     vis.add("rug", Q, np.tile(UP, (4, 1)), np.array([[0, 0], [0, 1], [1, 1], [1, 0]], float), np.array([[0, 1, 2], [0, 2, 3]])); fix(vis, "rug", UP)
     for sz in (-0.27, 0.27): bbox(vis, "linen", c - a * (L / 2 - 0.35) + i_ * sz + UP * 0.68, [a, UP, i_], [0.18, 0.07, 0.24], 0.06, 1.0)
 
+def wainscot(room, doors, fl, posts=()):
+    """v11c: wood wainscot round a room's walls - a dark skirting, a vertical-board panel band, a moulded dado rail on top and
+    raised stiles; 6 cm+ proud of the plaster (nothing flat closer than that); stops short of corners (the posts cover them)
+    and at the doorways"""
+    ring = np.array(room.exterior.coords)
+    for a_, b_ in zip(ring[:-1], ring[1:]):
+        A3 = np.array([a_[0], 0, a_[1]]); B3 = np.array([b_[0], 0, b_[1]]); L_ = np.linalg.norm(B3 - A3)
+        if L_ < 0.6: continue
+        tt = (B3 - A3) / L_; nn = U(*np.cross(UP, tt))
+        if not room.contains(Point(*(((A3 + B3) / 2 + nn * 0.1)[[0, 2]]))): nn = -nn
+        ss = np.arange(0.12, L_ - 0.12, 0.05); free = [not doors.buffer(0.12).contains(Point(*((A3 + tt * s_)[[0, 2]]))) for s_ in ss]
+        runs = []; st = None
+        for s_, f_ in zip(ss, free):
+            if f_ and st is None: st = s_
+            if not f_ and st is not None: runs.append((st, s_ - 0.05)); st = None
+        if st is not None: runs.append((st, ss[-1]))
+        for s0, s1 in runs:
+            if s1 - s0 < 0.3: continue
+            c = A3 + tt * ((s0 + s1) / 2); hl = (s1 - s0) / 2
+            bbox(vis, "sunwood_dk", c + nn * 0.05 + UP * (fl + 0.09), [tt, UP, nn], [hl, 0.09, 0.05], 0.015, 1.0)            # skirting (to 10 cm out)
+            box_geo(vis, "panel", c + nn * 0.035 + UP * (fl + 0.49), [tt, UP, nn], [hl, 0.31, 0.035], tile=1.2)              # boards (7 cm)
+            prof = DADO if np.dot(np.cross(UP, tt), nn) > 0 else [(-x, y) for x, y in DADO][::-1]
+            sweep(vis, "sunwood", np.array([c - tt * hl, c + tt * hl]) + UP * (fl + 0.8), prof, tile=(2.0, 1.0), cap=True)
+            for x in np.arange(-hl + 0.3, hl - 0.15, 0.62):
+                qs = c + tt * x
+                if any(np.linalg.norm((qs - pq) * [1, 0, 1]) < 0.11 + 0.045 + 0.06 for pq in posts): continue    # (not against a post)
+                bbox(vis, "sunwood", c + tt * x + nn * 0.065 + UP * (fl + 0.49), [tt, UP, nn], [0.045, 0.3, 0.065], 0.012, 1.0)   # stiles (13 cm)
+DADO = [(0.0, -0.03), (0.0, 0.06), (0.06, 0.06), (0.085, 0.045), (0.095, 0.02), (0.09, -0.005), (0.075, -0.03)][::-1]   # CCW (normals out)
 def hall(T, hs, idx):
     k, H = T["k"], T["H"]; az = (hs["a0"] + hs["a1"]) / 2; hh = (hs["a1"] - hs["a0"]) / 2
     n = U(*polar(az, 1.0)); t = U(*np.cross(UP, n)); n2 = np.array([n[0], n[2]]); t2 = np.array([t[0], t[2]])
@@ -649,8 +715,10 @@ def hall(T, hs, idx):
         half = max(0.5, r * math.tan(math.radians(hh)) - WALL_T - 0.05)
         beam(vis, "sunwood", n * r - t * half + UP * (F0 + yc - 0.2), n * r + t * half + UP * (F0 + yc - 0.2), 0.26, 0.34)
         if 0 < j < nb: lantern(vis, n * r + UP * (F0 + yc - 1.6), 0.9, 1.0)
-    # half-timbering inside: posts every ~2.2 m round the room and a rail at 2.6 m
-    ring_in = np.array(inner.exterior.coords)
+    # half-timbering inside: posts every ~2.2 m round the room and a rail at 2.6 m (v11c: never across a window)
+    Lf_ = 2 * hs["Rf"] * math.sin(math.radians(hh))
+    WINX = [n * (r_fc - WALL_T) + t * x for x in (-Lf_ / 3.2, Lf_ / 3.2)]
+    ring_in = np.array(inner.exterior.coords); POSTS = []
     for a_, b_ in zip(ring_in[:-1], ring_in[1:]):
         A3 = np.array([a_[0], 0, a_[1]]); B3 = np.array([b_[0], 0, b_[1]]); L_ = np.linalg.norm(B3 - A3)
         if L_ < 0.8: continue
@@ -660,24 +728,28 @@ def hall(T, hs, idx):
         for j in range(int(L_ / 2.2) + 1):
             q = A3 + tt * min(L_, j * 2.2) + nn * 0.08
             if inner.buffer(-0.01).union(doors).contains(Point(q[0], q[2])) and doors.contains(Point(q[0], q[2])): continue
+            if any(np.linalg.norm((q - wq) * [1, 0, 1]) < 0.9 for wq in WINX): continue
             if k < 3:                                     # not behind the chimney breast
                 sg0 = 1 if idx % 2 == 0 else -1; side_r0 = (r_in + r_fc) / 2
                 cc0 = n * side_r0 + t * sg0 * (side_r0 * math.tan(math.radians(hh)) - WALL_T - 0.25)
                 if np.linalg.norm((q - cc0) * [1, 0, 1]) < 1.6: continue
-            box_geo(vis, "sunwood", q + UP * (F0 + H + ceil / 2), [tt, UP, nn], [0.11, ceil / 2, 0.08], tile=1.0)
-        if ceil > 3.4: box_geo(vis, "sunwood", (A3 + B3) / 2 + nn * 0.08 + UP * (F0 + H + 2.6) if True else None, [tt, UP, nn], [L_ / 2, 0.09, 0.08], tile=1.0)
+            bbox(vis, "sunwood", q + UP * (F0 + H + ceil / 2) + nn * 0.02, [tt, UP, nn], [0.11, ceil / 2 - 0.01, 0.1], 0.025, 1.0); POSTS.append(q.copy())
+        if ceil > 3.4: bbox(vis, "sunwood", (A3 + B3) / 2 + nn * 0.07 + UP * (F0 + H + 2.6), [tt, UP, nn], [L_ / 2 - 0.02, 0.09, 0.07], 0.02, 1.0)
+    wainscot(inner, doors, F0 + H + (FT0 if k == 0 else 0.0), POSTS)
     # door frames (both sides of both doors), an open door leaf at the front
+    fl0 = F0 + H + (FT0 if k == 0 else 0.0)
+    if k > 0: sign_at("wd_balcony", n * (r_in - 0.45) + UP * (F0 + H + dh + 0.62), -n, 0.3)
     for r, side in ((r_in, 1), (r_fc, -1)):
-        for off in (-WALL_T / 2 - 0.02, WALL_T / 2 + 0.02):
-            c = n * (r + off * (1 if side > 0 else 1)) + UP * (F0 + H)
-            sgn = 1 if off > 0 else -1
-            fr = [c - t * (DOOR_W / 2 + 0.1), c - t * (DOOR_W / 2 + 0.1) + UP * (dh + 0.1), c + t * (DOOR_W / 2 + 0.1) + UP * (dh + 0.1), c + t * (DOOR_W / 2 + 0.1)]
-            sweep(vis, "sunwood", np.array(fr), rounded_rect(0.24, 0.2, 0.05, seg=0), tile=(1.5, 1), cap=True)
-        hinge = n * (r - WALL_T * side * 0.0) + t * (DOOR_W / 2) + UP * (F0 + H)
-        d_ = U(*(n * (-0.75 * side) + t * 0.45)) if side < 0 else None
-        if d_ is not None:
-            for q in range(5):
-                bbox(vis, "sunwood_dk", hinge + d_ * (0.13 + q * 0.26) + UP * (dh / 2 - 0.05) + n * 0.0, [d_, UP, U(*np.cross(d_, UP))], [0.125, dh / 2 - 0.08, 0.05], 0.01, 1.0)
+        # the wall here runs r_in .. r_in + WALL_T (stair side) and r_fc - WALL_T .. r_fc (front)
+        r_a = r if side > 0 else r - WALL_T                 # the face nearer the tree's middle
+        kit_add(vis, KIT.lining(DOOR_W, round(float(dh), 2), WALL_T), n * r_a + UP * (F0 + H), n)
+        kit_add(vis, KIT.casing(DOOR_W, round(float(dh), 2), -0.03), n * r_a + UP * (F0 + H), -n)
+        kit_add(vis, KIT.casing(DOOR_W, round(float(dh), 2), -0.03), n * (r_a + WALL_T) + UP * (F0 + H), n)
+        if side < 0:      # the front door stands open, swung out onto the balcony
+            d_ = U(*(n * 0.75 + t * 0.45))
+            hinge = n * (r_fc - 0.12) + t * (DOOR_W / 2 - 0.1) + UP * (fl0 + 0.012)
+            kit_add(vis, KIT.leaf(1.3, round(float(dh) - 0.1, 2)), hinge, U(*np.cross(d_, UP)), xax=d_)
+            box_solid(cm, hinge + d_ * 0.65 + UP * ((dh - 0.1) / 2), [d_, UP, U(*np.cross(d_, UP))], [0.65, (dh - 0.1) / 2, 0.05])   # (you bump into it)
         lantern(vis, n * (r + (0.7 if side < 0 else -0.7)) + t * (DOOR_W / 2 + 0.55) + UP * (F0 + H + dh + 0.25), 0.65, 0.0)
     # inside: warm windows on the inner side of the walls (the same spots as outside), a hearth + hammock beds + a table and
     # benches + a bookshelf + plants (the side walls are where things stand)
@@ -687,11 +759,11 @@ def hall(T, hs, idx):
         # outside windows on the front, either side of the door
         Lf = 2 * hs["Rf"] * math.sin(math.radians(hh))
         for x in (-Lf / 3.2, Lf / 3.2):
-            win(vis, n * (r_fc + 0.02) + t * x + UP * (F0 + H + 1.6), n, t, 1.0, 1.3, shutters=True)
-            win(vis, n * (r_fc - WALL_T - 0.05) + t * x + UP * (F0 + H + 1.6), -n, -t, 1.0, 1.3, frame=False)
+            win(vis, n * r_fc + t * x + UP * (F0 + H + 1.6), n, t, 1.0, 1.3, shutters=True)
+            win(vis, n * (r_fc - WALL_T) + t * x + UP * (F0 + H + 1.6), -n, -t, 1.0, 1.3, frame=False)
             if ceil > 5.5:
-                win(vis, n * (r_fc + 0.02) + t * x + UP * (F0 + H + 4.6), n, t, 1.0, 1.2, box=True)
-                win(vis, n * (r_fc - WALL_T - 0.05) + t * x + UP * (F0 + H + 4.6), -n, -t, 1.0, 1.2, frame=False)
+                win(vis, n * r_fc + t * x + UP * (F0 + H + 4.6), n, t, 1.0, 1.2, box=True)
+                win(vis, n * (r_fc - WALL_T) + t * x + UP * (F0 + H + 4.6), -n, -t, 1.0, 1.2, frame=False)
         # the hearth on one side (a Meshy hearth from the rest of the tree) with a stone chimney breast; two hammock beds on the other
         sg = 1 if idx % 2 == 0 else -1
         fl = F0 + H + (FT0 if k == 0 else 0.0)
@@ -705,11 +777,11 @@ def hall(T, hs, idx):
         if ceil > 3.5: box_solid(cm, cc + UP * (fl + 2.42 + (ceil - 2.42) / 2), [n, UP, t], [1.15, (ceil - 2.42) / 2, 0.3])
         # two beds along the other wall, a rug, a table with benches by the fire, a bookshelf by the stair door, plants + a barrel
         for j, rr in enumerate(np.linspace(r_in + 2.4, r_fc - 1.9, 2 if (r_fc - r_in) > 8 else 1)):
-            prop("bed", n * rr - t * sg * (wside(-sg, rr) - 0.68) + UP * fl, t * sg if j % 2 == 0 else t * sg)
+            prop("bed", n * rr - t * sg * (wside(-sg, rr) - 0.76) + UP * fl, t * sg if j % 2 == 0 else t * sg)
         tc = n * (side_r + (r_fc - r_in) * 0.24) + t * sg * (wside(sg, side_r) - 2.1) + UP * fl
         prop("table", tc, t * sg)
         for z in (-0.82, 0.82): prop("bench", tc + t * z, t * sg if z < 0 else -t * sg)
-        prop("shelf", n * (r_in + 1.25) - t * sg * (wside(-sg, r_in + 1.25) - 0.22) + UP * fl, t * sg)
+        prop("shelf", n * (r_in + 1.25) - t * sg * (wside(-sg, r_in + 1.25) - 0.3) + UP * fl, t * sg)
         for rr in (r_in + 0.7, r_fc - 0.75):
             prop("pot", n * rr + t * sg * (wside(sg, rr) - 0.4) + UP * fl, -t * sg)
         prop("barrel", n * (r_fc - 0.8) - t * sg * (wside(-sg, r_fc - 0.8) - 0.45) + UP * fl, -n)
@@ -721,9 +793,10 @@ def hall(T, hs, idx):
         # the top ring's little rooms: window seats looking out, a lantern, plants
         Lf = 2 * hs["Rf"] * math.sin(math.radians(hh))
         for x in (-Lf / 3.2, Lf / 3.2):
-            win(vis, n * (r_fc + 0.02) + t * x + UP * (F0 + H + 1.7), n, t, 1.1, 1.4, shutters=True)
-            win(vis, n * (r_fc - WALL_T - 0.05) + t * x + UP * (F0 + H + 1.7), -n, -t, 1.1, 1.4, frame=False)
-            bbox(vis, "sunwood", n * (r_fc - WALL_T - 0.3) + t * x + UP * (F0 + H + 0.21), [n, UP, t], [0.3, 0.21, 0.78], 0.04, 1.0, col=True)   # window seat box
+            win(vis, n * r_fc + t * x + UP * (F0 + H + 1.7), n, t, 1.1, 1.4, shutters=True)
+            win(vis, n * (r_fc - WALL_T) + t * x + UP * (F0 + H + 1.7), -n, -t, 1.1, 1.4, frame=False)
+            kit_add(vis, KIT.seat(1.56, 0.6, 0.42), n * (r_fc - WALL_T - 0.29) + t * x + UP * (F0 + H), -n)          # panelled window seat
+            box_solid(cm, n * (r_fc - WALL_T - 0.3) + t * x + UP * (F0 + H + 0.21), [n, UP, t], [0.3, 0.21, 0.78])
             prop("cushion", n * (r_fc - WALL_T - 0.3) + t * x + UP * (F0 + H + 0.42), -n, solid=False)
         for sg in (-1, 1): prop("pot", n * side_r + t * sg * (wside(sg, side_r) - 0.45) + UP * (F0 + H), -t * sg)
     # outside the hall's front: framing posts at the corners + a sign lantern
@@ -768,7 +841,7 @@ def lookout():
     railing(vis, [P(a, LOOK_R - 0.15, h) for a in np.linspace(BRIDGE_AZ + ba, BRIDGE_AZ + 360 - ba, 90)])
     w0, w1 = ramp_az(h - 3.3) % 360 - 3.0, RAMP_END % 360 - 2.0
     railing(vis, [P(a, RAMP_R1 + 0.4, h) for a in np.linspace(w0, w1, 22)])
-    railing(vis, [P(w0 - 1.0, r, h) for r in np.linspace(RAMP_R0, RAMP_R1 + 0.4, 4)])
+    railing(vis, [P(w0 - 1.0, r, h) for r in np.linspace(RAMP_R0, RAMP_R1 + 0.05, 4)])          # (ends clear of the arc rail's first post)
     for a in np.arange(0, 360, 30.0):                         # brackets under the floor
         sweep(vis, "sunwood", np.array([P(a, WALL_IN + 3.0, h - 3.5), P(a, 12.8, h - 1.4), P(a, LOOK_R - 0.6, h - 0.62)]), rounded_rect(0.3, 0.36, 0.08, seg=0), tile=(2, 1), cap=True)
     # pavilion: posts with brackets, a two-tier pagoda roof (lapped courses, upturned eaves), lantern drum, finial
@@ -806,7 +879,7 @@ def lookout():
     grid(vis, "siding", drum, np.stack([np.broadcast_to(np.linspace(0, 2 * math.pi * 9.1 / 3.0, 97)[None, :], drum.shape[:2]), np.broadcast_to(np.linspace(0, 1.1, 4)[:, None], drum.shape[:2])], -1))
     fix(vis, "siding", outward)
     for a in np.arange(11.25, 360, 22.5):
-        c3 = P(a, 9.1, h + 10.6); nn = U(*polar(a, 1.0)); win(vis, c3, nn, np.cross(UP, nn), 1.3, 1.0)
+        c3 = P(a, 9.1, h + 10.6); nn = U(*polar(a, 1.0)); win(vis, c3 - nn * 0.025, nn, np.cross(UP, nn), 1.3, 1.0)
     sweep(vis, "glow_gold", np.array([P(0, 0, h + 17.6), P(0, 0, h + 18.8), P(0, 0, h + 20.6)]), [(0.26 * math.cos(a), 0.26 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8, endpoint=False)], tile=(1, 1), cap=True)
     for hh in (h + 18.0, h + 18.6, h + 19.2):
         sweep(vis, "sunwood", np.array([P(a, 0.5 - (hh - h - 18) * 0.1, hh) for a in np.linspace(0, 360, 17)]), circle(0.07, 5), tile=(1, 1))
@@ -825,12 +898,11 @@ def lookout():
         cc = P(a, LOOK_R + 0.25, h + 5.9); banner(vis, cc, polar(a, 1.0), 1.6, 3.4)
     # the NightGlyders sign on the front (az 90 = +z): a carved board standing on the lower roof, violet glow frame
     sc = P(90.0, 13.6, h + 10.4); tx = np.array([1.0, 0, 0]); nz = np.array([0, 0, 1.0])
-    bbox(vis, "sunwood_dk", sc - UP * 0.55 - nz * 0.2, [tx, UP, nz], [7.5, 1.4, 0.13], 0.08, 2.0)
-    frame = [sc + tx * x + UP * y - nz * 0.04 for x, y in ((-7.65, -2.0), (7.65, -2.0), (7.65, 0.9), (-7.65, 0.9))]
-    for i in range(4): beam(vis, "sunwood", frame[i], frame[(i + 1) % 4], 0.3, 0.3, nz)
-    sweep(vis, "glow_violet", np.array(frame + [frame[0]]) + nz * 0.18, circle(0.07, 5), tile=(3, 1))
-    for x in (-7.65, 7.65):
-        sweep(vis, "glow_violet", np.array([sc + tx * x + UP * 0.9 + nz * 0.1, sc + tx * x + UP * 1.4 + nz * 0.1]), circle(0.16, 6), tile=(1, 1), cap=True)
+    kit_add(vis, KIT.signboard(15.0, 2.8), sc - UP * 0.55 - nz * 0.07, nz)
+    frame = [sc + tx * x + UP * y - nz * 0.04 for x, y in ((-7.76, -2.21), (7.76, -2.21), (7.76, 1.11), (-7.76, 1.11))]
+    sweep(vis, "glow_violet", np.array(frame + [frame[0]]) + nz * 0.2, circle(0.06, 5), tile=(3, 1))
+    for x in (-7.76, 7.76):
+        sweep(vis, "glow_violet", np.array([sc + tx * x + UP * 1.12 + nz * 0.05, sc + tx * x + UP * 1.55 + nz * 0.05]), circle(0.14, 6), tile=(1, 1), cap=True)
     for x in (-5.4, 5.4):
         b = sc + tx * x - UP * 2.0 - nz * 0.5; post(vis, b - UP * 2.4, 2.5, 0.3, "sunwood", col=False)
     box_solid(cm, sc - UP * 0.55 - nz * 0.2, [tx, UP, nz], [7.8, 1.6, 0.25])
@@ -841,9 +913,11 @@ def skybridge():
     h = LOOK_H; tint([1, 1, 1])
     A_ = P(BRIDGE_AZ, LOOK_R - 0.3, h); B_ = P(BRIDGE_AZ, GP_R - GP_RAD + 0.3, h)
     d = B_ - A_; L = np.linalg.norm(d); t = d / L; side = U(*np.cross(UP, t))
-    hw = 1.7; n = int(L / 0.42); pitch = L / n
+    hw = 1.7
+    A2 = P(BRIDGE_AZ, LOOK_R + 0.02, h); B2 = P(BRIDGE_AZ, GP_R - GP_RAD - 0.02, h); L2 = np.linalg.norm(B2 - A2)
+    n = int(L2 / 0.42); pitch = L2 / n
     for i in range(n):
-        cc = A_ + t * (pitch * (i + 0.5)) - UP * 0.07
+        cc = A2 + t * (pitch * (i + 0.5)) - UP * 0.07
         bbox(vis, "sunplank", cc + side * rng.uniform(-0.04, 0.04), [t, UP, side], [pitch / 2 - 0.03, 0.07, hw + rng.uniform(-0.05, 0.06)], 0.02, 2.0)
     for sg in (-1, 1):
         beam(vis, "sunwood_dk", A_ + side * sg * (hw - 0.15) - UP * 0.32, B_ + side * sg * (hw - 0.15) - UP * 0.32, 0.3, 0.36)
@@ -944,7 +1018,12 @@ if __name__ == "__main__":
         "leaf_d": dict(base="own_moss_c", emis="own_moss_c", tint=(0.7, 1.15, 0.6), glow=(0.55, 1.0, 0.5), strength=0.6, rough=0.8, double=True),
         "glow_pink": dict(base="own_glow_violet", emis="own_glow_violet", tint=(1, 0.7, 0.85), glow=(1.0, 0.6, 0.8), strength=2.0, rough=0.4),
     })
+    MATS.update(KIT.KIT_MATS)
     lift_door(); core(); ramp()
+    sign_at("wd_lift", P(DOOR_AZ, R_CORE + 0.45, DOOR_H + 0.75), polar(DOOR_AZ, 1.0), 0.36)
+    foot = P(RAMP_AZ0 + 7.0, (RAMP_R0 + RAMP_R1) / 2, 3.1)
+    sign_at("wd_lookout", foot, (P(DOOR_AZ, (RAMP_R0 + RAMP_R1) / 2, 3.1) - foot) * [1, 0, 1], 0.26)
+    sign_at("wd_down", P(RAMP_END - 14.0, (RAMP_R0 + RAMP_R1) / 2, LOOK_H + 2.7), polar(RAMP_END - 14.0, 1.0), 0.24)
     for T in TIERS: tier(T)
     meta = lookout(); meta.update(skybridge()); ground_lamps()
     V, F = cm.arrays(); oe = closed_edges(V, F)
@@ -961,7 +1040,7 @@ if __name__ == "__main__":
     Geo_empty = Geo(); Geo_empty.add("sunwood", np.zeros((3, 3)) + [0, F0 - 5, 0], np.tile([0, 1.0, 0], (3, 1)), np.zeros((3, 2)), np.array([[0, 1, 2]]))
     write_visual("own_th_houses", Geo_empty)
     sky()
-    meta["furniture"] = FURN; meta["props"] = PROPS; meta["fires"] = FIRES
+    meta["furniture"] = FURN; meta["props"] = PROPS; meta["fires"] = FIRES; meta["signs"] = SIGNS
     meta.update(dict(ramp=[RAMP_AZ0, RAMP_RISE, RAMP_R0, RAMP_R1], tiers=[{k: v for k, v in T.items()} for T in TIERS], look=[LOOK_H, LOOK_R],
                      door=[DOOR_AZ, DOOR_HW, DOOR_H], bridge_az=BRIDGE_AZ, gp=[GP_R, GP_RAD], core=[R_IN, R_CORE]))
     save_meta("own_treehouse", meta)

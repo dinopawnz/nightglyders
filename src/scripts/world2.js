@@ -34,6 +34,9 @@
     // v11b: the treehouse's own furniture (Blender props, instanced) and the fires in its fireplaces (flame cards from the castle
     // build, flickering, with a crackle) - only sent to the players up there
     (D.THP || []).forEach(([f, x, y, z, ry]) => model(f, { x, y, z, ry }, ZONES.t));
+    // v11c: wayfinding words in the treehouse (up to the lookout, down to the lift, out to the balconies), gently bobbing
+    (D.THS || []).forEach(([f, x, y, z, ry, s], k) => { const g = el("m-group", { x, y, z, ry }, ZONES.t), b = el("m-group", {}, g);
+      anim(b, "y", -0.08, 0.08, 3400 + k * 53, { pingPong: true, easing: "easeInOutSine" }); model(f, S3(s), b); });
     (D.THF || []).forEach(([x, y, z, ry], k) => {
       const g = el("m-group", { x, y, z, ry: ry || 0 }, ZONES.t);
       [[0, 0.95, 640, 820], [90, 0.78, 760, 980]].forEach(([r, s, p1, p2], j) => {

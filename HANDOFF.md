@@ -734,3 +734,73 @@ He has NOT tested v11 in Otherside yet. He wants plain non-technical explanation
   python3 scripts/make_mml.py -> nightglyders2.html ; python3 scripts/own_pack.py -> out2/ ; node test/run_test2_v11.js
   Deliver: copy out2/* + nightglyders2.html (as nightglyders.html) into the repo; commit; push (branch, or main with the user's OK).
   Commit messages end with: Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+## 11. v11c (2026-12-12) - "no primitives, no z-fighting, easy to get around": DONE on branch v11-treehouse
+The user came back with credits and said "just continue". This pass finished section 10.4 items 1-3. READ 8.0 + 10 too.
+
+### 11.1 What changed (all on the branch, NOT on main yet - the live world is still v10.1)
+- **New Blender kit `src/scripts/own_kit.py`** (bvenv): building parts modelled in Blender and BAKED INTO own_treehouse.glb
+  (one draw call per material, nothing instanced): `window(w,h,kind,shutters,corbels)` (mitred moulded casing, reveal linings,
+  glass 6.5 cm proud inside them, glazing-bar cross as one outline, sloped sill with nosing + drip groove, cornice, optional
+  carved corbels and swung-open Z-braced plank shutters on iron pintles; kind ext | int (night-sky glass, stool + apron) |
+  stained), `door(w,h)` (arched 5-plank door, iron strap hinges + rivets, ring handle, porthole, moulded arched surround,
+  keystone, nosed threshold step), `leaf` (the halls' open front door), `casing` + `lining` (hall doorways, both faces),
+  `baluster`, `newel` (railing post, moulded cap + ball finial), `column` (veranda posts: chamfered shaft, moulded base +
+  capital + a carved ring), `bulb` (glass string-light lanterns), `seat` (panelled window seat), `signboard` (lookout sign),
+  `porthole` (lift door).  `python own_kit.py` alone writes meshy/v3/own_kit_show.glb (every piece side by side) + tri counts.
+  own_th2.py places them with `kit_add(geo, piece, centre, n_out, xax=None)` (x along the wall, y up, z out of the wall).
+- **Glass textures** `own_suntex.py glass2` -> own_glass_c/e (warm lit room with tied-back curtains), own_glassn_c (night sky seen
+  from inside).  Material names in own_kit.KIT_MATS: glass, glass_n, door_wood, iron, brass, bulb_glow, bulb_rose.
+- **own_th2.py**: windows only on the walls you can see (front + atrium-side; the side walls between houses are hidden -> no
+  windows/doors/trim there, that also removed doubled posts/beams); doors >= 1.62 m from windows; plinth / top plate / belt
+  beams end INSIDE the corner posts, posts stop under the plate; turned balusters every ~0.46 m + newels (closed rings no longer
+  get two posts on one spot); veranda posts = kit columns (bracket arms start 6 cm apart); string lights = glass bulbs on a thin
+  iron wire; halls: wood wainscot (skirting, boards, CCW dado rail, stiles kept off the posts), timber posts never across a
+  window, moulded casings + jamb linings at every doorway, the open front leaf has a collider; T3 window seats = kit seat;
+  lookout sign = kit signboard; sky-bridge planks start/stop at the floor edges; lift door: studs + kit portholes.
+  Visual 526,621 tris (was 273k); own_treehouse.glb.gz 4.0 MB (was 2.4).  Build ~2.5 min (AO bake).
+- **Wayfinding** (user: "make sure players are able to get around the tree house easily"): words4.py --only-new makes
+  wd_lookout "Up to the Lookout", wd_down "Down to the Lift", wd_balcony "Balcony", wd_lift "Lift".  own_th2 puts their
+  [file,x,y,z,ry,scale] in own_treehouse.json "signs" -> make_mml D.THS -> world2.js places them in ZONES.t, gently bobbing:
+  Lift over the lift door, Up to the Lookout over the stair foot (turned to face the lift door), Balcony over the stair-side
+  door of the T1/T2/T3 halls, Down to the Lift at the stair head on the lookout.
+- **own_lib.box_geo bug fixed**: with left-handed axes it built INSIDE-OUT boxes (winding against the normals).  Older built
+  models were repaired in place with `src/scripts/fix_winding.py` (index buffers only): own_bridge1, own_bridge2,
+  own_bridge_ramp (was inside-out on main too), own_climb, own_climb_top, own_tunnel_gate, own_tunnel2.
+- **Root Hall flicker fixed**: own_hollow's stone collar round the lift shaft went 0.8 m below the ground, lying 1-3 mm in
+  front of the island's shaft wall (seen when riding to the cave).  own_hollow.py now stops it at y 0.02; the current
+  meshy/v3/own_hollow.glb was patched in place (145 vertices) - no rebuild needed.
+- **Sinkhole lip** raised >= 11 cm over the grass (`own_updraft.py sinkonly` rebuilds ONLY the sinkhole; never re-cut the
+  already-cut island/cave, see 10.2.6).  Its solid top is 0.14 now.
+
+### 11.2 Checks (all run on the final build) - keep using them
+- `node test/run_test2_v11.js`: no FAIL; new checks "treehouse wayfinding signs ... only up there" and "treehouse furniture (24)".
+- `bvenv/bin/python scripts/sim.py quick`: closed solids PASS, 16/16 bots PASS, its z-fight scan 0 spots.
+- `test/bots11.py`: climb 182 jumps 0 failed, stair -> lookout, every hall -> balcony, ground hall -> veranda, bridge -> Glyde Point,
+  Updraft.  `test/bots11b.py`: all PASS, z-fight 0.
+- **NEW `test/zf_exhaustive.py`** (bvenv): every triangle pair, not sampled; counts only overlaps a player can SEE (rays from the
+  spot must mostly hit the front of something or escape - inside closed voids they hit wall backs).  Run:
+  `bvenv/bin/python test/zf_exhaustive.py meshy/v3/own_treehouse.glb 0.001 --props meshy/v3/own_treehouse.json --occluders meshy/v3/own_crown.glb --dump`
+  Result: 1 visible pair closer than 1 mm (a dormer cheek, 0.7 mm) - was 862 before this pass.  Otherside is Unreal 5
+  (reversed float depth): real flicker needs < ~1 mm; everything else here keeps >= a few mm (mostly >= 2 cm).
+- **NEW `test/zf_rays.py`** (= tmp zf3, bvenv): sampled rays round treehouse/climb/sinkhole, skips views from inside solids, flags
+  exact coplanar duplicates too.  Final: exact 2 -> fixed afterwards (bracket arms), <1 cm 1, <2 cm 6 (layered trim, harmless).
+- **NEW `test/inverted_faces.py`**: inside-out faces in any GLB.  Left: own_treehouse siding 56 (side walls hidden between houses),
+  own_trunk_back 2 big triangles (old, untouched).
+
+### 11.3 STILL TO DO
+1. Ask the user to test the branch in Otherside (test page nightglyders_v11test.html loads models from the branch).  Things to
+   look at: the treehouse windows/doors/railings/halls, the new signs, the lift to "Treehouse", the climb, the Updraft.
+2. Only with his OK: copy the branch's *.glb.gz + nightglyders.html (BASE main) to main (or he merges the branch on GitHub).
+3. Known small things: 8 "sink" spots at the very tips of the upturned tier-roof eaves (visual lip a little past the solid -
+   only if someone lands exactly on the tip); 4 walk-through spots on treehouse decoration (sim wall check).
+4. Nice-to-have (section 9): raise canopy_cluster leaves in front of the Glyde Point if the view is blocked; "Rest" signs (wd_rest)
+   at the climb's rest ledges.
+5. own_pack.py T0 is still 2026-12-08 20:40: everything built after it is re-packed (identical bytes for unchanged ones).
+
+### 11.4 Build order (adds to 10.5)
+  python3 scripts/own_suntex.py glass2           (glass textures)
+  bvenv/bin/python scripts/words4.py --only-new   (the 4 wayfinding words)
+  bvenv/bin/python scripts/own_th2.py             (imports own_kit; kit pieces are built + cached in-process)
+  python3 scripts/fix_winding.py <glb...>         (only for old models built before the box_geo fix)
+  then make_mml.py -> own_pack.py -> node test/run_test2_v11.js -> sim.py quick -> test/bots11*.py -> test/zf_exhaustive.py

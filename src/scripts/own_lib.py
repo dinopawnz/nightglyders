@@ -160,13 +160,14 @@ def circle(r, n=8, cy=0.0): return [(r * math.cos(2 * math.pi * k / n), cy + r *
 def box_geo(geo, mat, c, ax, half, tile=2.0, bevel=0.0):
     """an oriented box (centre c, axes ax[3] unit vectors, half sizes) with world-scale UVs per face (flat normals)"""
     c = np.asarray(c, float); ax = [np.asarray(a, float) for a in ax]
+    rh = np.dot(np.cross(ax[0], ax[1]), ax[2]) > 0          # v11c: left-handed axes used to give an inside-out box
     for k in range(3):
         for sgn in (-1, 1):
             n = ax[k] * sgn; u, v = ax[(k + 1) % 3], ax[(k + 2) % 3]; hu, hv = half[(k + 1) % 3], half[(k + 2) % 3]
             o = c + n * half[k]
             P = [o - u * hu - v * hv, o + u * hu - v * hv, o + u * hu + v * hv, o - u * hu + v * hv]
             UV = [[(-hu) / tile, -hv / tile], [hu / tile, -hv / tile], [hu / tile, hv / tile], [-hu / tile, hv / tile]]
-            F = [[0, 1, 2], [0, 2, 3]] if sgn > 0 else [[0, 2, 1], [0, 3, 2]]
+            F = [[0, 1, 2], [0, 2, 3]] if (sgn > 0) == rh else [[0, 2, 1], [0, 3, 2]]
             geo.add(mat, P, [n] * 4, UV, F)
 
 # ------------------------------------------------------------------ writers
