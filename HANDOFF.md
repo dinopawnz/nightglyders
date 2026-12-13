@@ -804,3 +804,38 @@ The user came back with credits and said "just continue". This pass finished sec
   bvenv/bin/python scripts/own_th2.py             (imports own_kit; kit pieces are built + cached in-process)
   python3 scripts/fix_winding.py <glb...>         (only for old models built before the box_geo fix)
   then make_mml.py -> own_pack.py -> node test/run_test2_v11.js -> sim.py quick -> test/bots11*.py -> test/zf_exhaustive.py
+
+## 12. v11d (2026-12-13) - "everything looking nice": the tree's bark fixed, the lift pod, roof solids
+The user (looking at the hero picture): "the tree roots in the back look unfinished and have a lot of brown spots ... run
+through the entire build and fix what needs to be fixed".  A render tour of the whole world was done (island, trunk, crown,
+Root Hall, hearth, village, cave, sinkhole, canopy, far view; prev/tour_*.png).
+
+### 12.1 The root cause of the brown / magenta / flat-cyan blotches on the tree (FIXED)
+- trunk_base_e / trunk_mid_e / crown_fork_e (and their Meshy originals *_d) have their colour UVs (TEXCOORD_1) QUANTIZED TO A
+  ~120-TEXEL GRID: an old packing pass put the tiling normal-map UVs (range ~-60..60) and the 0..1 atlas UVs into ONE shared
+  16-bit range.  93-96 % of the triangles had ZERO texture area (one texel stretched over the face) = jagged patches.
+  The cleaned *_e copies were also scrambled on top of that (9-25 % of triangles ran off the texture).  It was LIVE on main.
+  No unquantized original exists here (re-downloading from Meshy needs MESHY_KEY - ask the user first).  New packs use -vtf
+  (float UVs) so this cannot happen again.
+- Fix, two scripts (both in src/scripts):
+  1. `own_uvfix.py` - rebuilds each cleaned piece as its untouched original with only the cleaned triangles (triangle
+     matching; 0 unmatched), originals of the cleaned inputs kept in ng/bak/.  Also used for **elevator_pod_e** (the lift
+     pod: 19 % collapsed, its original `elevator_pod` is clean) -> the pod now shows its real texture.
+  2. `own_barkbake.py` (bvenv, ~70 s a piece) - Blender Smart UV on the WELDED mesh (faces that collapse when welded are left
+     out - they made Blender hang), tight concave pack (35-38 % coverage, ~13 cm texels at 4096), then paints NEW bark in
+     world space into it: navy/indigo strands running up the tree, slow purple + teal variation, ray-traced crevice shadow,
+     thin gold veins, sparse thin glowing cyan cracks, tiny glowing lichen; conservative raster (sliver triangles get their
+     own colour).  Writes a fresh GLB: TEXCOORD_0 = old tiling UVs for the bark normal map (kept, with its transform),
+     TEXCOORD_1 = new atlas for base + emissive.  Order: `python3 own_uvfix.py` THEN `bvenv/bin/python own_barkbake.py`.
+- New checks: `test/uv_wrap.py` (atlas UVs running off the texture), `test/uv_collapse.py` (collapsed texture triangles).
+  After the fix only unused *_d / test files and our deliberately plain-coloured prop parts show up.
+### 12.2 Other fixes
+- Tier roof solids now follow the curved pagoda profile out to the eave beam (were a straight slope: landers sank at the
+  upturned eave tips; sim sink spots on the treehouse 8 -> 1 = the lookout spire tip).
+- own_trunk_back: 14 inside-out triangles turned round (fix_winding.py).
+### 12.3 Checks: page test no FAIL; sim.py quick closed solids PASS, bots 16/16; bots11b all PASS.
+### 12.4 Still open / ideas
+- Still the user's test in Otherside, then main only with his OK (section 11.3).
+- Not bugs, left as designed: the canopy's hanging brown seed pods, the limbs' cyan/orange veins; the cave wall's 120 m glow
+  tile; my preview renderer has no lights, so the inside of the trunk renders very dark (in-game lighting differs).
+- canopy_cluster has no landing solid (351 "sink" spots - you fall through foliage by design).

@@ -557,13 +557,17 @@ def tier_roof(T, house_list):
     for hs in house_list[::2]:
         a = (hs["a0"] + hs["a1"]) / 2 + 8
         banner(vis, P(a, re - 0.35, roof_at(T, re - 0.35) - 0.35), polar(a, 1.0), 1.4, 3.0 if T["k"] else 3.6)
-    # solid: the roof as a closed ring block (so you can land on it and walk its slope)
+    # solid: the roof as a closed ring block that FOLLOWS the curved (pagoda) profile out to the eave beam (v11c: it used to be a
+    # straight slope, so at the upturned eave tips the shingles stood above it and a lander sank through)
     m = 64; Aa = np.linspace(0, 360, m, endpoint=False)
-    lo = [P(a, re, he) for a in Aa]; hi = [P(a, T["r_top"], T["top"]) for a in Aa]; inn = [P(a, T["r_top"], he) for a in Aa]
-    Vr = np.array(lo + hi + inn); Fr = []
+    rs = np.linspace(re + 0.17, T["r_top"], 14)
+    sec = [(r, roof_at(T, min(r, re)) + 0.05) for r in rs] + [(T["r_top"], he - 0.35), (re + 0.17, he - 0.35)]
+    k = len(sec); Vr = np.array([P(a, r, h) for a in Aa for r, h in sec]); Fr = []
     for j in range(m):
         j1 = (j + 1) % m
-        Fr += [[j, j1, m + j1], [j, m + j1, m + j], [m + j, m + j1, 2 * m + j1], [m + j, 2 * m + j1, 2 * m + j], [2 * m + j, 2 * m + j1, j1], [2 * m + j, j1, j]]
+        for q in range(k):
+            q1 = (q + 1) % k
+            Fr += [[j * k + q, j1 * k + q, j1 * k + q1], [j * k + q, j1 * k + q1, j * k + q1]]
     cm.add(Vr, orient_closed(Vr, np.array(Fr)))
 
 def dormer(T, hs):
