@@ -5,7 +5,8 @@ let html = fs.readFileSync("/home/claude/ng/nightglyders2.html", "utf8");
 html = html.replace("const GLYDE_MS = [11000, 19000], FIND_MS = [5200, 3200], EXIT_MS = 9000, CAP = 4;", "const GLYDE_MS = [1200, 1500], FIND_MS = [1500, 1200], EXIT_MS = 1500, CAP = 4;")
            .replace("phaseLater(2800, () => finish(", "phaseLater(300, () => finish(").replace("else phaseLater(3200, roundStart);", "else phaseLater(400, roundStart);")
            .replace("phaseLater(15000, () => { G.ph = \"idle\"", "phaseLater(1500, () => { G.ph = \"idle\"")
-           .replace("const LIFT_SPEED = 9, DWELL = 7000;", "const LIFT_SPEED = 90, DWELL = 700;");
+           .replace("const LIFT_SPEED = 9, DWELL = 7000;", "const LIFT_SPEED = 90, DWELL = 700;")
+           .replace("const UP = 1500, HOLD = 4200, DOWN = 3600,", "const UP = 300, HOLD = 300, DOWN = 300,");
 const dom = new JSDOM(html, { runScripts: "dangerously" });
 const { window } = dom, doc = window.document;
 const errors = [];
@@ -79,6 +80,28 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   console.log("  zone groups visible-to:", Array.from(doc.querySelectorAll("m-group[visible-to]")).map((z) => z.getAttribute("visible-to")).join(" | "));
   // ---- v11: the treehouse, the climb, the updraft
   check(["own_treehouse", "own_crown", "own_climb", "own_sinkhole", "own_sky_gold", "wd_title"].every((n) => all("m-model").some((m) => srcIs(m, n))), "treehouse, crown floor, climb, sinkhole, golden sky and sign are in the world");
+  // v11e: BOUNCE MUSHROOMS on the Hearth + Village decks
+  { const B = JSON.parse(html.match(/"BNC":\s*(\{.*?"sign_secret":\s*\[[^\]]*\]\})/)[1]);
+    const n = (f) => all("m-model").filter((m) => srcIs(m, f)).length;
+    check(n("own_btower_v") === 1 && n("own_btower_t") === 1 && n("own_bsh_cap_v") === 2 && n("own_bsh_cap_t") === 2 && n("own_bseed") === 2 && n("wd_bounce") === 2 && n("wd_secret") === 2,
+      "bounce mushroom towers, 4 bounce caps, 2 glow seeds, signs");
+    const capM = all("m-model").find((m) => srcIs(m, "own_bsh_cap_v")), cap = capM.parentElement.parentElement.parentElement;
+    const pads = Array.from(cap.children).filter((c) => c.tagName.toLowerCase() === "m-cube");
+    const ys = () => Array.from(cap.querySelectorAll(":scope > m-attr-anim")).filter((x) => x.getAttribute("attr") === "y").map((x) => +x.getAttribute("end"));
+    check(pads.length === 2 && pads.every((p) => p.getAttribute("collide") === "true") && +cap.getAttribute("y") === B.cap_top, "a bounce cap rests at " + B.cap_top + " on 2 solid pads");
+    ev(pads[0], "collisionstart", { connectionId: 41 }); await sleep(400);
+    const up = ys(); check(up.some((v) => Math.abs(v - (B.cap_top + B.H)) < 0.01), "hop on: the cap springs up to " + (B.cap_top + B.H) + " (" + up + ")");
+    ev(pads[1], "collisionstart", { connectionId: 42 }); await sleep(50);
+    check(ys().length <= 1, "a second touch while it is up does nothing");
+    await sleep(1300);
+    check(Math.abs(+cap.getAttribute("y") - B.cap_top) < 0.01, "...and sinks back down (" + cap.getAttribute("y") + ")");
+    ev(pads[0], "collisionstart", { connectionId: 41 }); await sleep(400);
+    check(ys().some((v) => Math.abs(v - (B.cap_top + B.H)) < 0.01), "and bounces again afterwards");
+    pos(41, -67, 98, -47);
+    const seedP = all("m-model").find((m) => srcIs(m, "own_bseed")).parentElement.parentElement.parentElement.querySelector(":scope > m-cube");
+    ev(seedP, "collisionstart", { connectionId: 41 }); await sleep(300);
+    const found = all("m-model").filter((m) => srcIs(m, "wd_found"));
+    check(found.length === 1 && found[0].closest("[visible-to]").getAttribute("visible-to") === "41", "touch the glow seed: 'You found it!' over your head, only you see it"); }
   // v11c: wayfinding words + the furniture, only in the treehouse zone
   { const inT = (m) => { let e = m; while (e && e !== doc.body) { if (e.getAttribute && e.getAttribute("visible-to") !== null && e.querySelector("m-model[src*='own_sky_gold']")) return true; e = e.parentElement; } return false; };
     const w = ["wd_lookout", "wd_down", "wd_balcony", "wd_lift"].map((n) => all("m-model").filter((m) => srcIs(m, n)));
@@ -174,12 +197,13 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   { const b = (c) => { const m = all("m-model").find((x) => new RegExp("own_pad_" + c + "\\.").test(x.getAttribute("src") || "")); return m.parentNode.querySelector("m-group > m-cube[collide=true]"); };
     ev(b("teal"), "collisionstart", { connectionId: 9 }); await sleep(200);
     cmd("start"); check(/START - .*TEAL 1/.test(lastAck()), "solo start: " + lastAck());
-    let survived = 0; const nRes = acks().filter((t) => /ROOST RUSH RESULT/.test(t)).length;
+    let survived = 0, wasLit = false; const nRes = acks().filter((t) => /ROOST RUSH RESULT/.test(t)).length;
     for (let step = 0; step < 600; step++) {
       await sleep(100);
       if (acks().filter((t) => /ROOST RUSH RESULT/.test(t)).length > nRes) break;
       const lit = litGroups();
-      if (lit.length && !lit[0]._done) { await sleep(300); lit.forEach((g) => (g._done = true)); survived++; if (survived < 3) ev(boxOf(lit[0]), "collisionstart", { connectionId: 9 }); }
+      if (lit.length && !wasLit) { await sleep(300); survived++; if (survived < 3) ev(boxOf(lit[0]), "collisionstart", { connectionId: 9 }); }
+      wasLit = lit.length > 0;
     }
     const res = acks().filter((t) => /RESULT/.test(t)).slice(-1)[0] || "";
     check(/TEAL 0 UP \/ 2 PTS/.test(res) && /EVERYONE DROPPED/.test(res), "solo: kept playing, scored 2 rounds, out when they missed (" + res + ")"); }

@@ -839,3 +839,47 @@ Root Hall, hearth, village, cave, sinkhole, canopy, far view; prev/tour_*.png).
 - Not bugs, left as designed: the canopy's hanging brown seed pods, the limbs' cyan/orange veins; the cave wall's 120 m glow
   tile; my preview renderer has no lights, so the inside of the trunk renders very dark (in-game lighting differs).
 - canopy_cluster has no landing solid (351 "sink" spots - you fall through foliage by design).
+
+## 13. v11e (2026-12-13) - "something fun to do on the 2nd and 3rd floors": BOUNCE MUSHROOMS on the Hearth + Village decks
+User asked: "there isnt much to do on the 2nd and 3rd floors... add something fun to do on each level". Picked (AskUserQuestion):
+floors = Hearth + Village decks (the lift stops between the Root Hall and the treehouse), activity = bounce mushrooms.
+### 13.1 What is in the world (both decks, same design; Hearth = violet caps, Village = teal caps)
+- A 19 m GIANT MUSHROOM TOWER on each deck (`own_btower_v` / `own_btower_t`, 7.7k tris, all Blender, no primitives): swaying
+  S-bent stem with fibre texture + faint glow rings, a glowing helix vine with buds, a big bracket-fungus SHELF at 9 m (spotted
+  top, gill underside, glow rim), two decorative back brackets, and the SECRET LOOKOUT cap at 18 m (gills, fins, a rim of 13
+  little glowing mushrooms with a gap where you arrive, a stump in the middle, baby mushrooms). Collider `own_btower_col`
+  (closed prisms, 1.8k tris) as a static in S, so sim.py sees it.
+- Two BOUNCE MUSHROOMS per tower (page code, world2.js block "v11e BOUNCE MUSHROOMS"): A on the deck at local (0,0,9), B on the
+  shelf at local (4.587, 9, 3.212). Hop on a cap -> it squashes (170 ms), springs back, and the cap glides UP 8.35 m in 1.5 s
+  (glide() = moving floor, you ride it) while the stem stretches; it holds 4.2 s at the top (cap top 0.25 m above the next
+  floor - just step off), then sinks back in 3.6 s; ignores touches while busy. Rising notes play. Parts: own_bsh_base,
+  own_bsh_stem (1 m, stretched with sy), own_bsh_cap_v/_t; 2 invisible pads per cap (2.9 x 0.5 x 2.9, ry 0 and 45).
+- The GLOW SEED (own_bseed) bobbing/spinning on the stump: touch it -> "You found it!" over YOUR head only (sign(), visible-to),
+  a 4-note chime and a moth burst (2.5 s cooldown on the chime/moths).
+- Signs: "Bounce Mushroom" (wd_bounce) bobbing by the deck mushroom, "Secret Lookout" (wd_secret) turning over the top.
+- Layout: meshy/v3/own_bounce.json (src/data/v3) - per level c + ry (local +z points at the deck doorway), plus S, L, cap_top,
+  H, A, B, seed, sign positions. Placement search: src/climb/bounce_place.py (needs a clear 11 m disc + 24 m of air above).
+### 13.2 Files
+- `src/scripts/own_bounce.py` (bvenv): towers, colliders, bounce parts, seed, writes own_bounce.json from tmp/bounce_place.json.
+- `src/scripts/own_shroomtex.py`: textures own_shcap/_shcapt/_shstem/_shgill (_c/_e/_n) in src/tex.
+- `words4.py --keys wd_bounce,wd_secret,wd_found` (only rebuilds those words).
+- make_mml.py: adds the towers as statics, DATA.BNC, the new models to the extra list, the words.
+### 13.3 Checks (all pass)
+- `node test/run_test2_v11.js`: 54 PASS, no FAIL. New bounce checks: counts, cap at rest on 2 solid pads, springs up, a 2nd
+  touch while busy is ignored, sinks back, bounces again, the seed sign is visible only to the toucher.
+  Fixed a TEST bug on the way: the solo Roost Rush check marked lit roosts "_done" forever, so when a later round re-lit the
+  same roost the test never touched it (only showed up because the seed's moths shift the seeded rnd() sequence). It now
+  detects a new round when the roosts go from unlit to lit. The page itself was fine.
+- `sim.py quick`: closed solids PASS (35 files incl. own_btower_col), bots 16/16.
+- `test/bots11e.py` (new): both towers - clear air over each cap's lift, cap tops 0.25 m over the next floor, and the full
+  route deck -> jump on A -> ride -> step onto the shelf -> walk -> jump on B -> ride -> lookout -> touch the seed: PASS.
+- Renders in src/climb: v11e_deck (+ v11e_deck2 from the doorway: the sign straight ahead), v11e_shelf, v11e_look, v11e_village (village A mid-bounce), v11e_bounce (hearth A at the top).
+### 13.4 Still open
+- The user's test in Otherside (nightglyders_v11test.html loads from this branch). Tune by feel: UP/HOLD/DOWN in world2.js,
+  H (keep cap top = next floor + 0.25). Then main only with his OK.
+- Hearth deck: the entry tunnel tube (own_tunnel1) lies diagonally between the deck doorway and the tower. With the first
+  facing the deck mushroom stood right behind it (hidden, and a bot walking from the doorway got stuck on the tube). Fixed by
+  TURN = {"1": -60} in own_bounce.py placement(): the Hearth tower is turned 60 deg so its deck mushroom stands in the open
+  corridor left of the tube's end. The "Bounce Mushroom" sign now has its own per-level facing (levels[].sign_ry, page uses it)
+  so it always faces the deck doorway. bots11e checks: doorway -> deck mushroom walk (straight), sign in view from the doorway
+  and facing it, cap comes into view on the way (Hearth 12.3 m away, Village 13.8 m). Map tool: src/climb/deckmap.py.

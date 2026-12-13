@@ -121,6 +121,58 @@
       const [hx, hz] = D.UPD.hole, sg = el("m-group", { x: hx, y: 5.2, z: hz + 10.5 }, STAGE), sb = el("m-group", {}, sg);
       anim(sb, "y", -0.25, 0.25, 3800, { pingPong: true, easing: "easeInOutSine" }); model("wd_updraft", S3(0.75), sb);
     }
+    // v11e BOUNCE MUSHROOMS (Hearth + Village decks): hop on a cap - it squashes, then springs you H m up its stretching stem
+    // (a moving floor, like the moth lifts), waits for you to step off, and sinks back.  The deck's one lifts you to the giant
+    // mushroom tower's shelf, the shelf's one to the SECRET LOOKOUT on top; touch the glow seed there and it chimes, moths burst
+    // out and you see "You found it!" (only you).
+    if (D.BNC) {
+      const B = D.BNC;
+      D.BNC.levels.forEach((lv) => {
+        const a = (lv.ry * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+        const W = (q) => [lv.c[0] + ca * q[0] + sa * q[2], lv.c[1] + q[1], lv.c[2] - sa * q[0] + ca * q[2]];
+        const root = el("m-group", { x: lv.c[0], y: lv.c[1], z: lv.c[2], ry: lv.ry }, STAGE);
+        [B.A, B.B].forEach((at, k) => {
+          const w = W(at), base = el("m-group", { x: at[0], y: at[1], z: at[2] }, root);
+          model("own_bsh_base", {}, base); pad({ y: 0.16, width: 1.2, height: 0.32, depth: 1.2 }, base);
+          const L0 = 0.05, stem = el("m-group", { y: 0.3, sy: L0 }, base); model("own_bsh_stem", {}, stem);
+          const cap = el("m-group", { y: B.cap_top }, base), squash = el("m-group", {}, cap), wob = el("m-group", {}, squash);
+          anim(wob, "rz", -2.5, 2.5, 2600 + k * 700, { pingPong: true, easing: "easeInOutSine" });
+          model("own_bsh_cap_" + lv.v, {}, wob);
+          const pads = [0, 45].map((r) => pad({ y: -0.25, ry: r, width: 2.9, height: 0.5, depth: 2.9 }, cap));
+          let busy = false;
+          const UP = 1500, HOLD = 4200, DOWN = 3600, top = B.cap_top + B.H;
+          const go = () => {
+            if (busy) return; busy = true;
+            tween(squash, "sy", 1, 0.72, 170, "easeOutQuad"); note(3, w[0], w[1] + 1, w[2]);
+            later(170, () => {
+              tween(squash, "sy", 0.72, 1, 520, "easeOutBack");
+              glide(cap, "y", B.cap_top, top, UP, "easeOutQuad"); tween(stem, "sy", L0, L0 + B.H, UP, "easeOutQuad");
+              [5, 8, 12].forEach((n, i) => later(110 * (i + 1), () => note(n, w[0], w[1] + 2 + 3 * i, w[2])));
+            });
+            later(170 + UP + HOLD, () => { glide(cap, "y", top, B.cap_top, DOWN, "easeInOutSine"); tween(stem, "sy", L0 + B.H, L0, DOWN, "easeInOutSine"); });
+            later(170 + UP + HOLD + DOWN + 500, () => { busy = false; });
+          };
+          pads.forEach((p) => on(p, "collisionstart", go));
+        });
+        // the glow seed on the lookout
+        const sw = W(B.seed), sg = el("m-group", { x: B.seed[0], y: B.seed[1], z: B.seed[2] }, root), bob = el("m-group", {}, sg), spin = el("m-group", {}, bob);
+        anim(bob, "y", -0.12, 0.12, 2400, { pingPong: true, easing: "easeInOutSine" }); anim(spin, "ry", 0, 360, 7000);
+        model("own_bseed", {}, spin);
+        const sp = pad({ width: 1.0, height: 1.0, depth: 1.0 }, sg); let lastT = -1e9;
+        on(sp, "collisionstart", (e) => {
+          const id = e.detail && e.detail.connectionId; if (id === undefined) return;
+          const p = P.get(id); if (p) sign(p, "wd_found", 4500);
+          if (now() - lastT < 2500) return; lastT = now();
+          [0, 4, 7, 12].forEach((n, i) => later(i * 150, () => note(n, sw[0], sw[1], sw[2])));
+          moths(sw[0], sw[1] + 0.5, sw[2], 6);
+        });
+        // signs: "Bounce Mushroom" by the deck's one (facing the doorway), "Secret Lookout" turning slowly over the top
+        const s1 = el("m-group", { x: B.sign_bounce[0], y: B.sign_bounce[1], z: B.sign_bounce[2], ry: lv.sign_ry || 0 }, root), s1b = el("m-group", {}, s1);
+        anim(s1b, "y", -0.15, 0.15, 3300, { pingPong: true, easing: "easeInOutSine" }); model("wd_bounce", S3(0.3), s1b);
+        const s2 = el("m-group", { x: B.sign_secret[0], y: B.sign_secret[1], z: B.sign_secret[2] }, root), s2b = el("m-group", {}, s2);
+        anim(s2b, "ry", 0, 360, 24000); model("wd_secret", S3(0.34), s2b);
+      });
+    }
     if (D.CLIMB) { const [cx, cy, cz] = D.CLIMB.start, t = (Math.atan2(-cx, 40 - cz) * 180) / Math.PI;
       const sg = el("m-group", { x: cx, y: cy + 3.6, z: cz, ry: t }, ZONES.r), sb = el("m-group", {}, sg);
       anim(sb, "y", -0.2, 0.2, 3600, { pingPong: true, easing: "easeInOutSine" }); model("wd_climb", S3(0.6), sb); }
