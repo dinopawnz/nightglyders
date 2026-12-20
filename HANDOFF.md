@@ -883,3 +883,68 @@ floors = Hearth + Village decks (the lift stops between the Root Hall and the tr
   corridor left of the tube's end. The "Bounce Mushroom" sign now has its own per-level facing (levels[].sign_ry, page uses it)
   so it always faces the deck doorway. bots11e checks: doorway -> deck mushroom walk (straight), sign in view from the doorway
   and facing it, cap comes into view on the way (Hearth 12.3 m away, Village 13.8 m). Map tool: src/climb/deckmap.py.
+
+---------------------------------------------------------------------------------------------------------------------------------
+## 14. v11f / v11g (2026-12-20) + THE OPEN LIST - READ THIS FIRST (written by the AI that continued from v11e)
+Working folder was rebuilt per 10.2 at /home/claude/ng (the older v10 folder was moved to /home/claude/ng_v10). own_pack.py REPO now
+points at the branch worktree /home/claude/v11 and T0 was reset to 2026-12-20 05:10. main is still v10.2 (+ handoff notes) - the
+user tests the BRANCH through nightglyders_v11test.html.
+
+### 14.0 New standing rules from the user (2026-12-20)
+- "MAYBE TELL ME BEFORE YOU PUSH A GOD DAM UPDATE. DONT JUST DO IT WILLY NILLY": describe the batch and ASK (AskUserQuestion) before
+  pushing to GitHub or copying files to his PC. Work freely in the working folder / local commits.
+- Deliver (after his OK) straight to his PC via the desktop bridge: C:\Users\Doni\Desktop\Otherside MMLs\nightglyders_v11test.html
+  (game pages with his other games) and ...\Otherside MMLs\remotes\nightglyders_remote.html. He serves that folder through ngrok
+  (wss://stoppage-granite-bobbing.ngrok-free.dev/<file>).
+- Sound: ON by default; the remote has SOUND (all) + per-kind switches (branches, elevator, ambience, fire, game, effects).
+  "the elevator should still have sound".
+- "we need things looking AAA"; no primitives for visuals; colours must match the tree (navy/indigo bark, cyan veins, violet glow).
+
+### 14.1 Done in v11f/v11g (pushed to the branch with his OK, commit 3234efa)
+- Lit branches pre-load (world2 `preload`): fixes "branch turns invisible the first time I jump on it".
+- Riding moths face the way they fly (RIDE circle heading = 180 - phase; mothLift turns with glide()).
+- Lift panel lower/inward so "Treehouse" is not cut by the pod roof.
+- Sound system (core: SND_CATS, MUTE, audible(), soundRefresh; commands `sound on|off`, `sound <kind> on|off`; remote buttons).
+- Night sky switch (`sky on|off`, remote NIGHT SKY) - removes ng_sky + moon.
+- Treehouse furniture (D.THP), wayfinding signs (D.THS) and fires (D.THF) moved from ZONES.t to STAGE: the user never saw them (the
+  zone never switched on for him - the position probe looks unreliable in Otherside) while their solid boxes were there =
+  the "invisible object" he hit. Golden sky still in ZONES.t but now ALSO switched on by touching own_crown_col / own_treehouse_col
+  (touchZone in world2.js; any other static collider touch ends it).
+- Bounce-mushroom towers recoloured (own_shroomtex.py stem: navy bark + sparse cyan veins; gills darker) -> own_btower_v/_t,
+  own_bsh_* rebuilt; FV per-file cache versions in nightglyders_src.html url() (bump only files that changed under the same name).
+- NightGlyders sign text centred (x + 0.101*s, s 1.95, z +0.48).
+- Roost Rush how-to-play lines (wd_rr1..5 + wd_roostrush) at the rope-ramp top and the Updraft landing (will go with Roost Rush).
+
+### 14.2 OPEN - in priority order
+1. **THE CAVE RAID (user: Roost Rush "sucks", replace it)**: port the Ice Castle raid "THE CRYSTAL EMPRESS" (his file
+   ice_castle.html, RAID module ~ lines 330-1166, models icr_*/icq_* in github dinopawnz/icecastle) into the cave, RESKINNED:
+   boss = **Corrupted Root Guardian** (huge twisted root/bark golem with glowing veins rising from the cave floor; build in Blender,
+   no primitives), platforms/banners/tablets in NightGlyders style. REMOVE Roost Rush + its lily pads/roosts entirely.
+   NO SONG for now (remove ic_raid_song*), he will send a new one. The cave is huge (own_cave spans x/z +-335, y -113..-12) so the
+   206 m arena fits; arena floor/platform heights must be re-based to the cave floor (-110) or the arena level. Make the CAVE
+   BRIGHTER so people can see (emissive boost / glow on own_cave + lily lake, maybe a few big glowing crystals/mushrooms).
+   Also his bug report on Roost Rush (moot after removal): landing on a lily pad as the floor rises, the pad drops and you fall.
+2. **Branches to the next floor** ("cut holes in the floors so we can arrive to the next floor by running up the branches"):
+   measured: every route's down-branch (city.json route[k].path_dn) ends UNDER the next floor - route0 ends r 63.6 y 75.7 under
+   the Hearth deck (79.76; the deck own_deck1 covers r 73-110 at az 143 and the trunk_base bark bulges over the branch at r 71-77),
+   route1 ends r 42.5 y 155.5 under the Village deck (159.52, deck covers r >= 52), route2 ends r 58 y 231.5 under the crown floor
+   / crown_fork bark. Plan: a BOUNCE MUSHROOM (reuse the v11e bounce code, make it a function) on each branch crest where the column
+   above is clear to the deck underside (route0 path_dn[33]: r 80, y 68.4, rise 11.4; route1 path_dn[34]: r 56.1, y 149.4, rise 10.1 -
+   COL rays up hit only the deck), plus a round HOLE cut in the deck right above (own_deck.py builds coarse wedge grids: clip the
+   triangles against the circle with shapely + constrained_delaunay_triangles, interpolate UVs, add a carved wooden collar + glow
+   ring, then rebuild own_deck1/2_col with own_solid per own_cols.sh). The hole is also the way DOWN onto the next up-branch.
+   Oddity to check first: VIS rays up from those path points hit a limb_long surface 7-8 m above (normal facing down) - verify the
+   branch visuals vs the walking line at those spots before placing anything (render it).
+   Route2 (to the crown) needs its own solution (crown fork bark rim over the crest).
+3. **Hanging pod houses** (pod_house, D.POD 18 pods under the boughs): "make those little houses ... roomier and have a way for
+   players to enter inside of one to hang out and sleep" -> our own Blender pod house: bigger, an open arched doorway you can glide
+   into, a walkable floor (closed collider), a nest bed + glow lantern inside; keep the hanging look (curly stem).
+4. **Mushrooms all round the tree for exploring**: "add mushrooms around the tree so players can jump on them to go fully around
+   the tree or explore stuff ... get to unique places by jumping and gliding" and move the shelf_fungus stacks that sit against the
+   trunk leading nowhere into stepping-stone chains between branches.
+5. **Butterfly boarding spot**: "an area where we could easily jump onto one of those butterflies" (a perch/deck where a riding moth
+   passes low and slow).
+6. **Overhead branch only visible when close** (screenshot in src/climb/ingame_cd46c1cd.png) - still unexplained (route limbs are in
+   STAGE, not a zone); might be the lit-model download (fixed by preload) or Otherside culling.
+7. **Front entrance** (item 22): arch vs rectangular hole at the Root Hall gate.
+8. Ask him to test v11g; later merge the branch to main ONLY with his OK.
