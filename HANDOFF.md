@@ -543,6 +543,17 @@ New in this session:
     (light wood, gold lanterns, warm emissive), a brighter "golden hour" sky dome visible only up there (use a zone group with
     visible-to, like ZONES.r / ZONES.c in world2.js), purple NightGlyders sign (wd_title exists). Keep triangle budget in mind
     (Spire memory: ~1M triangle limit overall). The view: make sure canopy_cluster leaves don't block the outward view.
+22. [NOT DONE] THE FRONT OF THE TREE LOOKS BAD (user, 2026-12-20, screenshots src/climb/front_trunk_ingame.png and
+    front_door_ingame.png): "the front of this tree looks really bad no?" - yes. (a) The trunk is covered in flat, bright purple
+    patches: almost certainly the v9 dark-bark lining (own_trunk_back, scripts/own_backing.py) showing through the holes in the
+    Meshy trunk pieces (trunk_base_e / trunk_mid_e). It reads as flat, untextured shards. Verify with a render from the arrival
+    path, then either give the lining the trunk's own bark texture/colour or (better) build our own sculpted front trunk shell
+    with real bark texture and glowing cyan veins like the branches, so there are no holes to see through. (b) The whole trunk
+    reads as one dark muddy blob - needs vein glow, colour variation and rim light in its textures. (c) The front door: the thin
+    cyan-edged root_arch stands in front of a flat RECTANGULAR hole (own_tunnel_gate) with a light background - the arch does not
+    match the opening and the square corners show. Build a proper grand entrance: an arched opening cut to the arch's shape, a
+    thick carved root/wood frame with glowing trim, steps/threshold, lanterns either side, path running into it. Keep the build
+    facing the arrival point (user preference).
 21. [ongoing] Deliver: push to GitHub dinopawnz/nightglyders (branch main), send nightglyders.html + previews, plain explanation.
 
 ### 8.3 THE CLIMB - everything measured so far (tools in src/climb/)
