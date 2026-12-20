@@ -74,7 +74,8 @@
     (parent || ROOT).appendChild(n);
     return n;
   }
-  const url = (f) => BASE + f + (f.endsWith(".mp3") ? "" : PACKED ? ".glb.gz" : ".glb") + VER;
+  const FV = { own_trunk_back: "?v=10", trunk_base_e: "?v=10", trunk_mid_e: "?v=10" };   // per-file cache version: bump only the files that changed (players keep the rest cached)
+  const url = (f) => BASE + f + (f.endsWith(".mp3") ? "" : PACKED ? ".glb.gz" : ".glb") + (FV[f] || VER);
   const model = (file, attrs, parent) => el("m-model", Object.assign({ src: url(file), collide: "false", "cast-shadows": "false" }, attrs || {}), parent);
   const LOOK = () => (SHOW_PADS ? { color: "#ff00ff", opacity: 0.35 } : { color: "#000000", visible: "false" });
   const COLS = [];                     // every invisible collider (so "pads" can show them)

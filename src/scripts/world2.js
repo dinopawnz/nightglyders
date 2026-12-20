@@ -150,6 +150,19 @@
       br.until = Math.max(br.until, now() + (ms || 7000));
       if (!br.lit) { br.lit = model(F(br.li), br.a, br.g); br.base.setAttribute("visible", "false"); }   // swap, never both (no flicker)
     }
+    // v10.2 (owner: "the first time i jump on a branch, it turns invisible ... until i jump on it again"): the lit branch is a separate
+    // model, and the first time anyone lights one it still has to download - the dark one was already hidden, so for a few seconds there
+    // was nothing. Now every swap-in model is quietly downloaded first (the Spire's firework pre-load): microscopic, far below the island,
+    // at build and again for each player 30 s after they join, then removed.
+    const PRE = Array.from(new Set(BR.map((br) => F(br.li)).concat(["own_perch_lit", "own_perch"])));
+    function preload(ms, id) {
+      const g = el("m-group", Object.assign({ y: -600, sx: 0.002, sy: 0.002, sz: 0.002 }, id !== undefined ? { "visible-to": String(id) } : {}), STAGE);
+      PRE.forEach((f) => model(f, { collide: "false", "cast-shadows": "false" }, g));
+      later(ms, () => g.remove());
+    }
+    later(3000, () => preload(20000));
+    window.addEventListener("connected", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return;
+      later(30000, () => { if (ONLINE.has(id) && !REMOTES.has(id)) preload(25000, id); }); });
     // v9 (owner: "too much ringing... 1 beautiful ring is good but I don't want to hear it 100 times while walking"):
     // ONE ring when a dark branch lights up - never again while it stays lit - and at most one ring per player every 4 s
     const RING_AT = new Map();

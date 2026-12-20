@@ -50,7 +50,7 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   // ---- a hearth makes the tree sing
   const hearths = all("m-model").filter((m) => srcIs(m, "hearth"));
   ev(hearths[0], "click", { connectionId: 3 }); await sleep(5500);
-  check(all("m-model").filter((m) => srcIs(m, "limb_long_lit") || srcIs(m, "limb_long_c_lit")).length === 24, "hearth click: all 24 branches lit (" + hearths.length + " hearths)");
+  check(all("m-model").filter((m) => (srcIs(m, "limb_long_lit") || srcIs(m, "limb_long_c_lit")) && m.parentNode.getAttribute("sx") !== "0.002").length === 24, "hearth click: all 24 branches lit (" + hearths.length + " hearths)");
   // ---- critter hop
   const crit = all("m-model").filter((m) => srcIs(m, "bark_critter"));
   ev(crit[0], "click", { connectionId: 4 }); await sleep(50);

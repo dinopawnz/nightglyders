@@ -20,6 +20,7 @@ MATS = {
     "bark":    dict(base="own_bark_c", normal="own_bark_n", emis="own_bark_e", tint=(1.0, 1.0, 1.0), glow=(1, 1, 1), strength=1.4, rough=0.82, ns=1.0),
     "bark_hollow": dict(base="own_barkp_c", normal="own_bark_n", emis="own_vein_e", emis_uv=1, tint=(1.0, 1.0, 1.0), glow=(1, 1, 1), strength=1.6, rough=0.82, ns=1.0),
     "bark_plain": dict(base="own_barkp_c", normal="own_bark_n", tint=(0.95, 0.95, 1.0), rough=0.84, ns=1.0),
+    "bark_lining": dict(base="own_barkp_c", normal="own_bark_n", tint=(0.40, 0.46, 0.40), rough=0.97, ns=1.0),   # v10.2: the hole-filler behind the Meshy bark, dark as a deep crevice
     "bark_nv": dict(base="own_bark_c", normal="own_bark_n", tint=(0.9, 0.9, 1.0), rough=0.84, ns=1.0),
     "stone":   dict(base="own_stone_c", normal="own_stone_n", emis="own_stone_e", tint=(1.0, 1.0, 1.0), glow=(1, 1, 1), rough=0.86, ns=1.0),
     "rock":    dict(base="own_rock_c", normal="own_rock_n", emis="own_rock_e", tint=(1.0, 1.0, 1.0), glow=(1, 1, 1), strength=1.3, rough=0.9, ns=1.0),

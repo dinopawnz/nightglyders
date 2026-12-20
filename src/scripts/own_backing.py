@@ -31,9 +31,9 @@ for ii in range(len(rows) - 1):
         Pq = np.array([[pt(i0, j), pt(i0, j + 1)], [pt(i1, j), pt(i1, j + 1)]])
         arc = [AZ[j] * math.pi / 180 * rc / 9.0, (AZ[j] + 360.0 / NA) * math.pi / 180 * rc / 9.0]
         UV = np.array([[[Y[i0] / 9.0, arc[0]], [Y[i0] / 9.0, arc[1]]], [[Y[i1] / 9.0, arc[0]], [Y[i1] / 9.0, arc[1]]]])
-        grid(g, "bark_plain", Pq, UV)
+        grid(g, "bark_lining", Pq, UV)
 # make sure it faces out
-Vv, Fv = g.tris(["bark_plain"])
+Vv, Fv = g.tris(["bark_lining"])
 n = np.cross(Vv[Fv[:, 1]] - Vv[Fv[:, 0]], Vv[Fv[:, 2]] - Vv[Fv[:, 0]]); c = Vv[Fv].mean(1)
 out = ((c[:, 0] * n[:, 0] + c[:, 2] * n[:, 2]) > 0).mean()
 print("backing faces pointing out: %.1f%%" % (out * 100))
@@ -47,6 +47,6 @@ if out < 0.5:
             Pq = np.array([[pt(i0, j), pt(i0, j + 1)], [pt(i1, j), pt(i1, j + 1)]])
             arc = [AZ[j] * math.pi / 180 * rc / 9.0, (AZ[j] + 360.0 / NA) * math.pi / 180 * rc / 9.0]
             UV = np.array([[[Y[i0] / 9.0, arc[0]], [Y[i0] / 9.0, arc[1]]], [[Y[i1] / 9.0, arc[0]], [Y[i1] / 9.0, arc[1]]]])
-            grid(g, "bark_plain", Pq, UV, flip=True)
+            grid(g, "bark_lining", Pq, UV, flip=True)
 write_visual("own_trunk_back", g)
 print("backing: r %.1f - %.1f, gap to the hollow wall >= %.1f m, rows %d" % (R[rows].min(), R[rows].max(), (R - W)[rows].min(), len(rows)))

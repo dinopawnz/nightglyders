@@ -554,6 +554,41 @@ New in this session:
     match the opening and the square corners show. Build a proper grand entrance: an arched opening cut to the arch's shape, a
     thick carved root/wood frame with glowing trim, steps/threshold, lanterns either side, path running into it. Keep the build
     facing the arrival point (user preference).
+23. [FIXED v10.2, verify] "the first time i jump on a branch, it turns invisible for some reason until i jump on it again" - the lit
+    branch is a separate model that had to download the first time (the dark one was already hidden). Now every swap-in model
+    (limb_long_lit, limb_long_c_lit, own_perch, own_perch_lit) is pre-loaded microscopic at y -600 at build (20 s) and for each
+    player 30 s after they join (world2.js `preload`, Spire firework method). If it still happens: also keep the dark branch
+    visible until the lit one has been shown ~1 s (accept a moment of overlap).
+24. [FIXED v10.2, verify] "the tree in certain places looks very scratched up" + circled flat bright purple patches on the trunk
+    (screenshots src/climb/ingame_efb48ae0.png, ingame_2f333931.png): the cause was the MESHY TRUNK TEXTURES themselves -
+    trunk_base_e's colour picture was 19% magenta smears (+5% in its glow picture). scripts/own_trunk_recolor.py paints them into
+    the trunk's dark navy bark and removes purple glow (cyan veins kept); trunk_mid_e 1.5%. Also own_trunk_back lining darkened
+    (new material bark_lining). Per-file cache versions added: `FV` map in nightglyders_src.html url() - bump only changed files.
+    Still to judge in-game: remaining jagged cyan "scratch" lines in the Meshy texture/emissive; if still ugly, replace the front
+    trunk with our own sculpted shell (item 22).
+25. [NOT DONE] BRANCHES TO THE NEXT FLOOR: "you can climb these branches to the next floor but you should leave a hole or something
+    so we can actually climb the branches and make it to the next floor without the need of an elevator" - some outside glide
+    branches reach the next floor's deck but something blocks the way (probably the deck's rail/edge wall or the canopy/limb
+    collider); find each place a route branch meets a deck (city.json routes / decks) and open a gap so you can walk off the
+    branch onto the deck. ALSO: "this branch was always invisible to me ... sometimes when i look up, this branch isnt visible but
+    sometimes it is if im close enough" (screenshot src/climb/ingame_cd46c1cd.png shows the long glowing branch overhead) -
+    investigate: zone visibility groups (ZONES / visible-to in world2.js), the branch being in a zone that only shows near it,
+    or Otherside culling very long models by bounding size/distance; make the climbing branches always visible.
+26. [NOT DONE] HANGING POD HOUSES (pod_house, the seed-pod houses hanging under the branches, screenshot ingame_cd46c1cd.png):
+    "make these little houses slightly larger and opened up the front door or opened up a hole in these so nightglyders could
+    glide into them and actually stay in them and sleep in there. that would be awesome!" -> bigger pods, an open doorway you can
+    glide into, a walkable floor inside (closed collider), a bed/nest/hammock inside, warm glow; keep them hanging (they are
+    pods: D.?? / 'pods 18' in make_mml output).
+27. [NOT DONE] MUSHROOM PADS: "in certain places there are these mushroom pads. it would be cool to place these around the tree in
+    places so nightglyders can hop from branch to branch rather than placing them against the tree and they lead to nothing"
+    (screenshot ingame_9fc339e7.png: the stacked shelf_fungus on the trunk) -> move/duplicate shelf fungus pads into stepping-stone
+    chains between branches (walkable, closed colliders, jump distances per 8.3 limits).
+28. [NOT DONE] "maybe also include an area where we could easily jump onto one of those butterflies that are flying around" -> a
+    boarding platform/perch where a riding moth (D.RIDE, world2.js) passes close and low on its circle, easy to jump on.
+29. [NOT DONE - user is waiting for it] Same as item 17, restated 2026-12-20 from the Root Hall (screenshot ingame_a9582bc8.png):
+    "i dont think you added a way to get to the upper floors of the tree from inside the trunk. i see no platforms or anything that
+    i can jump onto from this ground level ... no way to get to the hearth ring from down here unless i take the elevator. i thought
+    you were going to add mushroom pads or something along the walls of the trunk so i can jump or glide my way up". Build 8.3.
 21. [ongoing] Deliver: push to GitHub dinopawnz/nightglyders (branch main), send nightglyders.html + previews, plain explanation.
 
 ### 8.3 THE CLIMB - everything measured so far (tools in src/climb/)
