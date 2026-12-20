@@ -465,6 +465,9 @@ non-technical explanations, the simplest steps, and files sent as chat attachmen
   MML builds face the arrival point (front toward where players spawn); merge static props; meshopt+gzip; no hidden objects.
 - Elevator must behave like the Spire's (`spire_v3.html`, uploaded by the user earlier; world2.js has the port).
 - Host code is 4593 (HOST_CODE in nightglyders_src.html). The remote (`nightglyders_remote.html`) types it automatically.
+- DELIVERY (user, 2026-12-20: "you should do it yourself from now on"): put the files on his PC yourself via the desktop bridge -
+  game page -> C:\Users\Doni\Desktop\Otherside MMLs\nightglyders.html (with his other games), remote ->
+  C:\Users\Doni\Desktop\Otherside MMLs\remotes\nightglyders_remote.html. Copy the old ones into Otherside MMLs\_old_versions first.
 
 ### 8.1 What exists now (v10.1, pushed)
 - v9 (see 7c): closed colliders everywhere, Spire elevator, walking line on branches, crew pads, riding moths, one ring per branch.
