@@ -6,13 +6,13 @@
    colour map blocky in v7).  Colliders: -noq (raw floats for physics) + the see-through material, and the pink _colv copy.
 usage: python3 own_pack.py"""
 import json, os, subprocess, gzip, shutil, sys
-ROOT = "/home/claude/ng/"; OUT = ROOT + "out2/"; TMP = ROOT + "tmp/p3/"; REPO = "/home/claude/repo/"
+ROOT = "/home/claude/ng/"; OUT = ROOT + "out2/"; TMP = ROOT + "tmp/p3/"; REPO = "/home/claude/v11/"
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT); os.makedirs(TMP, exist_ok=True)
 names = json.load(open(ROOT + "meshy/pack_list.json"))
 # v11: the working models were unpacked from the repo's own .glb.gz at the start of the session (mtime before T0): a model is CHANGED
 # only if it was rebuilt after that, or the repo doesn't have it.  Everything else is copied byte for byte (players keep their cache).
 import time as _t
-T0 = _t.mktime(_t.strptime("2026-12-08 20:40", "%Y-%m-%d %H:%M"))
+T0 = _t.mktime(_t.strptime("2026-12-20 05:10", "%Y-%m-%d %H:%M"))
 def CHANGED(n):
     s_ = ROOT + "meshy/v3/" + n + ".glb"
     return (not os.path.exists(REPO + n + ".glb.gz")) or (os.path.exists(s_) and os.path.getmtime(s_) > T0)

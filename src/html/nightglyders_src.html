@@ -134,7 +134,12 @@
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   // a sound at a spot, heard nearby only (Otherside fades m-audio with distance); at most 8 at once
   let SFX_N = 0;
+  // v11f (owner: "remove the annoying sounds ... set an option to turn sounds on in the controller but by default keep them off"):
+  // every sound is OFF until the host turns it on ("sound on" / the remote's SOUND button). Loops stay in place, just silent.
+  let SOUND = false; const LOOPS = new Set();
+  function soundSet(on) { SOUND = !!on; LOOPS.forEach((L) => { if (!L.a.parentNode) { LOOPS.delete(L); return; } L.a.setAttribute("volume", String(SOUND ? L.vol : 0)); }); }
   function sfx(file, x, y, z, vol, parent) {
+    if (!SOUND) return;
     if (SFX_N >= 8) return; SFX_N++;
     const a = el("m-audio", { src: url(file), x, y, z, loop: "false", volume: vol || 0.8, "start-time": Math.round(now()) }, parent || LIVE_FX());
     later(7000, () => { a.remove(); SFX_N--; });
@@ -142,7 +147,7 @@
   // a looping sound that Otherside actually repeats: the start time is moved on every time it ends (the Spire's lift-music lesson)
   function loopSound(file, x, y, z, vol, lenMs, parent) {
     let t0 = Math.round(now());
-    const a = el("m-audio", { src: url(file), x, y, z, loop: "true", volume: vol, "start-time": t0 }, parent);
+    const a = el("m-audio", { src: url(file), x, y, z, loop: "true", volume: SOUND ? vol : 0, "start-time": t0 }, parent); LOOPS.add({ a, vol });
     const step = () => { if (!a.parentNode) return; while (t0 + lenMs <= now() + 50) t0 += lenMs; a.setAttribute("start-time", String(t0)); later(t0 + lenMs - now(), step); };
     later(lenMs, step);
     return a;

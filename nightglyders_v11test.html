@@ -129,7 +129,12 @@
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   // a sound at a spot, heard nearby only (Otherside fades m-audio with distance); at most 8 at once
   let SFX_N = 0;
+  // v11f (owner: "remove the annoying sounds ... set an option to turn sounds on in the controller but by default keep them off"):
+  // every sound is OFF until the host turns it on ("sound on" / the remote's SOUND button). Loops stay in place, just silent.
+  let SOUND = false; const LOOPS = new Set();
+  function soundSet(on) { SOUND = !!on; LOOPS.forEach((L) => { if (!L.a.parentNode) { LOOPS.delete(L); return; } L.a.setAttribute("volume", String(SOUND ? L.vol : 0)); }); }
   function sfx(file, x, y, z, vol, parent) {
+    if (!SOUND) return;
     if (SFX_N >= 8) return; SFX_N++;
     const a = el("m-audio", { src: url(file), x, y, z, loop: "false", volume: vol || 0.8, "start-time": Math.round(now()) }, parent || LIVE_FX());
     later(7000, () => { a.remove(); SFX_N--; });
@@ -137,7 +142,7 @@
   // a looping sound that Otherside actually repeats: the start time is moved on every time it ends (the Spire's lift-music lesson)
   function loopSound(file, x, y, z, vol, lenMs, parent) {
     let t0 = Math.round(now());
-    const a = el("m-audio", { src: url(file), x, y, z, loop: "true", volume: vol, "start-time": t0 }, parent);
+    const a = el("m-audio", { src: url(file), x, y, z, loop: "true", volume: SOUND ? vol : 0, "start-time": t0 }, parent); LOOPS.add({ a, vol });
     const step = () => { if (!a.parentNode) return; while (t0 + lenMs <= now() + 50) t0 += lenMs; a.setAttribute("start-time", String(t0)); later(t0 + lenMs - now(), step); };
     later(lenMs, step);
     return a;
@@ -302,7 +307,7 @@
       anim(g, "x", -R, R, T / 2, { pingPong: true, easing: "easeInOutSine", delay: d });
       anim(g, "z", -R, R, T / 2, { pingPong: true, easing: "easeInOutSine", delay: d + T / 4 });
       pad({ y: 0.55, width: 6.2, height: 0.7, depth: 6.2 }, g);                         // the back you stand on (top 0.9 m up)
-      const head = el("m-group", {}, g); anim(head, "ry", 0, 360, T, { delay: d });      // faces the way it flies
+      const head = el("m-group", { ry: 180 }, g); anim(head, "ry", 180, -180, T, { delay: d });   // v11f: faces the way it flies (heading = 180 - phase; was spinning the wrong way)
       const flap = el("m-group", {}, head); anim(flap, "rz", -6, 6, 1400, { pingPong: true, easing: "easeInOutSine" });
       model("glow_moth", Object.assign({ y: 0.2 }, S3(5.5)), flap);
     });
@@ -316,11 +321,12 @@
       model("glow_moth", Object.assign({ y: 0.2 }, S3(5.5)), flap);
       const route = pts.concat(pts.slice(0, -1).reverse());            // there and back
       let i = 0, ry = 0;
+      { const dx = pts[1][0] - pts[0][0], dz = pts[1][2] - pts[0][2]; if (Math.hypot(dx, dz) > 1) { ry = (Math.atan2(dx, dz) * 180) / Math.PI; head.setAttribute("ry", String(r3(ry))); } }
       const leg = () => {
         const a = route[i % route.length], b = route[(i + 1) % route.length]; i++;
         const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
         const ms = Math.max(2500, (L / speed) * 1000);
-        if (Math.hypot(dx, dz) > 1) { const t = (Math.atan2(dx, dz) * 180) / Math.PI; let d = ((t - ry) % 360 + 540) % 360 - 180; tween(head, "ry", ry, ry + d, 900); ry += d; }
+        if (Math.hypot(dx, dz) > 1) { const t = (Math.atan2(dx, dz) * 180) / Math.PI; let d = ((t - ry) % 360 + 540) % 360 - 180; if (Math.abs(d) > 1) glide(head, "ry", ry, ry + d, 1400, "easeInOutSine"); ry += d; }   // v11f: turns round to face where it flies
         ["x", "y", "z"].forEach((k, j) => glide(g, k, a[j], b[j], ms, "easeInOutSine"));
         later(ms + dwell, leg);
       };
@@ -465,6 +471,19 @@
       br.until = Math.max(br.until, now() + (ms || 7000));
       if (!br.lit) { br.lit = model(F(br.li), br.a, br.g); br.base.setAttribute("visible", "false"); }   // swap, never both (no flicker)
     }
+    // v11f (owner: "the first time i jump on a branch, it turns invisible for some reason until i jump on it again"): the lit branch is
+    // a separate model; the first time anyone lights one it still has to download - the dark one was already hidden, so there was
+    // nothing. Every swap-in model is now quietly downloaded first (the Spire's firework pre-load): microscopic, far below the island,
+    // at build and again for each player 30 s after they join, then removed.
+    const PRE = Array.from(new Set(BR.map((br) => F(br.li)).concat(["own_perch_lit", "own_perch"])));
+    function preload(ms, id) {
+      const g = el("m-group", Object.assign({ y: -600, sx: 0.002, sy: 0.002, sz: 0.002 }, id !== undefined ? { "visible-to": String(id) } : {}), STAGE);
+      PRE.forEach((f) => model(f, { collide: "false", "cast-shadows": "false" }, g));
+      later(ms, () => g.remove());
+    }
+    later(3000, () => preload(20000));
+    window.addEventListener("connected", (e) => { const id = e.detail && e.detail.connectionId; if (id === undefined) return;
+      later(30000, () => { if (ONLINE.has(id) && !REMOTES.has(id)) preload(25000, id); }); });
     // v9 (owner: "too much ringing... 1 beautiful ring is good but I don't want to hear it 100 times while walking"):
     // ONE ring when a dark branch lights up - never again while it stays lit - and at most one ring per player every 4 s
     const RING_AT = new Map();
@@ -515,11 +534,13 @@
     }
     const facing = (k) => WALLS.filter((w) => Math.abs(((w._a - EV.stops[k][2]) % 360 + 540) % 360 - 180) < 34);
     // the panel inside: the floors' names - click one (a click box over each name)
-    const PANEL = el("m-group", { y: EV.floor + 1.2, z: -EV.s * 0.42 }, TURN);
+    // v11f (owner: "tree house words are barely visible"): 5 floors now - the panel sits lower and a little further in from the
+    // pod's curving shell, so the top name (Treehouse) is no longer cut off by the roof of the pod
+    const PANEL = el("m-group", { y: EV.floor + 0.85, z: -EV.s * 0.34 }, TURN);
     EV.stops.forEach(([name], k) => {
-      const y = k * 0.55;                                  // v10: the Hollow at the bottom, Glyder Village on top
+      const y = k * 0.47;                                  // v10: the Hollow at the bottom ... v11: the Treehouse on top
       model("wd_" + name, Object.assign({ y, x: 0 }, S3(0.36)), PANEL);
-      const hb = hitBox({ y, z: 0.05, width: 1.6, height: 0.5, depth: 0.25 }, PANEL);
+      const hb = hitBox({ y, z: 0.05, width: 1.6, height: 0.44, depth: 0.25 }, PANEL);
       on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
     });
     const hum = el("m-group", {}, POD);
@@ -859,6 +880,7 @@
         if (a === "up" || a === "down") { G.vol = clamp(G.vol + (a === "up" ? 0.2 : -0.2), 0.2, 2); if (G.ph === "glyde") musicOn(); return "MUSIC " + Math.round(G.vol * 100) + "%"; }
         return "music on | off | up | down"; }
       if (c === "show") { return sing() ? "THE TREE SINGS" : "WAIT A MOMENT - IT IS STILL SINGING"; }
+      if (c === "sound") { const a = String(parts[1] || "").toLowerCase(), want = a === "on" ? true : a === "off" ? false : !SOUND; soundSet(want); return want ? "SOUND ON" : "SOUND OFF - SILENT (DEFAULT)"; }
       if (c === "lite") { const a = String(parts[1] || "").toLowerCase(), want = a === "on" ? true : a === "off" ? false : !G.lite; if (want === G.lite) return "LITE MODE IS ALREADY " + (want ? "ON" : "OFF");
         G.lite = want; LITE_SET.forEach((g) => { if (want) { g._home = g.parentNode; if (g._home) g.remove(); } else if (g._home) { g._home.appendChild(g); g._home = null; } });
         return "LITE MODE " + (want ? "ON - THE CIRCLING MOTHS ARE REMOVED" : "OFF - EVERYTHING IS BACK"); }
@@ -869,7 +891,7 @@
     function game() {
       const crews = {}; CREWS.forEach((c) => { crews[c] = { n: (G.crews[c] || []).length, up: crewAlive(c), pts: G.pts[c] || 0 }; });
       return { ph: G.ph, round: G.round, maxRounds: MAX_ROUNDS, crews, lobby: G.ph === "lobby" ? G.lobby : null, rank: G.result, up: alive().length,
-        elevator: EV.stops[E.at][0], liftBusy: E.busy, lit: BR.filter((b) => b.lit).length, lite: G.lite, music: G.music,
+        elevator: EV.stops[E.at][0], liftBusy: E.busy, lit: BR.filter((b) => b.lit).length, lite: G.lite, sound: SOUND, music: G.music,
         inRooms: ZSET.r.size, inCave: ZSET.c.size, tracked: P.size };
     }
     function players() { return Array.from(P.values()).filter((p) => p.crew || p.pick).map((p) => [p.id, p.crew || p.pick || "", p.st, p.safeN]); }
