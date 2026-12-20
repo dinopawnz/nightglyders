@@ -32,18 +32,24 @@ def cap(name, dark, mid, spot_c, glow_c):
 
 def stem():
     fib = noise(scale=48.0, aniso=(1.0, 0.06), seed=21); big = fbm(base=3.0, octaves=4, seed=22)
-    C = lerp(col(150, 140, 200), col(205, 198, 236), 0.3 + 0.45 * fib + 0.25 * big)
-    v = Y / N
-    rings = smoothstep(0.86, 1.0, 0.5 + 0.5 * np.cos(v * 2 * math.pi * 4)) * (0.6 + 0.4 * fbm(base=6.0, octaves=2, seed=23))
-    C = lerp(C, col(120, 230, 245), rings * 0.55)
-    E = col(70, 210, 235)[None, None, :] * (rings * 0.7)[..., None]
+    # v11f (owner: "this color scheme also might not match the rest of the build"): the stem was pale lavender - now the tree's own
+    # night bark (deep navy / indigo fibres) with the branches' glowing cyan veins winding up it, plus faint rings
+    C = lerp(col(22, 24, 58), col(58, 56, 112), 0.3 + 0.45 * fib + 0.25 * big)
+    v = Y / N; u = X / N
+    rings = smoothstep(0.93, 1.0, 0.5 + 0.5 * np.cos(v * 2 * math.pi * 4)) * (0.5 + 0.5 * fbm(base=6.0, octaves=2, seed=23))
+    warp = fbm(base=3.0, octaves=3, seed=24)
+    veins = np.maximum(smoothstep(0.988, 1.0, 0.5 + 0.5 * np.cos(u * 2 * math.pi * 2 + warp * 3.0 + v * 2 * math.pi)),
+                       smoothstep(0.993, 1.0, 0.5 + 0.5 * np.cos(u * 2 * math.pi * 3 - warp * 2.5 - v * 2 * math.pi)) * 0.6)
+    glow = np.clip(rings * 0.45 + veins, 0, 1)
+    C = lerp(C, col(110, 235, 245), glow * 0.85)
+    E = col(60, 215, 240)[None, None, :] * (glow * 0.95)[..., None]
     save("own_shstem_c", C); save("own_shstem_e", E)
     save("own_shstem_n", normal_map(fib * 0.6 + big * 0.4, 2.0))
 
 def gill():
     u = X / N
     ridges = 0.5 + 0.5 * np.cos(u * 2 * math.pi * 48 + fbm(base=4.0, octaves=3, seed=31) * 3.0)
-    C = lerp(col(70, 52, 110), col(160, 140, 210), ridges * 0.8)
+    C = lerp(col(34, 26, 66), col(96, 78, 150), ridges * 0.8)      # v11f: darker, the tree palette
     E = col(150, 110, 240)[None, None, :] * (smoothstep(0.85, 1.0, ridges) * 0.35)[..., None]
     save("own_shgill_c", C); save("own_shgill_e", E)
 

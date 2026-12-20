@@ -16,6 +16,10 @@
     const ZKNOWN = new Set();
     // v11: "r" reaches the trunk wall everywhere (the climb runs up it); "t" = up in the treehouse (only they see its golden sky)
     function zoneOf(p) { const rr = Math.hypot(p.x, p.z); return { r: rr < 72 && p.y > -6 && p.y < 238.6, c: p.y < -14, t: p.y > 234 && rr < 100 }; }
+    const TOUCH_T = new Map();
+    function touchZone(e, up) { const id = e.detail && e.detail.connectionId; if (typeof id !== "number") return;
+      if (up) { TOUCH_T.set(id, now()); if (!ZSET.t.has(id)) { ZSET.t.add(id); zonePaint(); } }
+      else if (TOUCH_T.has(id)) { TOUCH_T.delete(id); if (!ZKNOWN.has(id) && ZSET.t.delete(id)) zonePaint(); } }
     function zonePaint() {
       ["r", "c", "t"].forEach((k) => { const ids = []; ONLINE.forEach((id) => { if ((k !== "t" && !ZKNOWN.has(id)) || ZSET[k].has(id)) ids.push(id); });
         const v = ids.length ? ids.join(" ") : "-1"; if (ZONES[k].getAttribute("visible-to") !== v) ZONES[k].setAttribute("visible-to", v); });
@@ -24,21 +28,25 @@
 
     // ---------------------------------------------------------------- THE SKY (only at the "here" spot - the show has its own)
     const SKY = el("m-group", {}, STAGE);
-    { const s = el("m-group", {}, SKY); anim(s, "ry", 0, 360, 2400000); model("ng_sky", S3(900), s);
+    // v11f (owner: "add a button on the remote to remove the night dome ... sometimes we want to see daylight"): "sky off|on"
+    let NIGHT = true;
+    function nightSky(on) { NIGHT = !!on; while (SKY.firstChild) SKY.firstChild.remove(); if (!NIGHT) return;
+      const s = el("m-group", {}, SKY); anim(s, "ry", 0, 360, 2400000); model("ng_sky", S3(900), s);
       const [mx, mz] = polar(-30, 640); model("ng_moon", Object.assign({ x: mx, y: 430, z: mz }, S3(40)), SKY); }
+    nightSky(true);
     // v11: up in the treehouse the tree is closer to the sun - a golden-hour sky (only the players up there see it)
     { const g = el("m-group", { y: 240 }, ZONES.t); model("own_sky_gold", S3(700), g); }
-    if (D.TH) { const g = el("m-group", { x: D.TH.sign[0], y: D.TH.sign[1], z: D.TH.sign[2] }, STAGE); model("wd_title", S3(D.TH.s), g);
+    if (D.TH) { const sS = 1.95, g = el("m-group", { x: D.TH.sign[0] + 0.101 * sS, y: D.TH.sign[1] - 0.1, z: D.TH.sign[2] + 0.48 }, STAGE); model("wd_title", S3(sS), g);   // v11f: centred on the board (the word's own middle is 0.1 left of its origin), a little smaller, standing proud of the board face
       const gp = el("m-group", { x: D.TH.gp[0], y: D.TH.gp[1] + 5.6, z: D.TH.gp[2], ry: 180 - 70 }, STAGE), gb = el("m-group", {}, gp);
       anim(gb, "y", -0.2, 0.2, 3600, { pingPong: true, easing: "easeInOutSine" }); model("wd_glydept", S3(0.5), gb); }
     // v11b: the treehouse's own furniture (Blender props, instanced) and the fires in its fireplaces (flame cards from the castle
     // build, flickering, with a crackle) - only sent to the players up there
-    (D.THP || []).forEach(([f, x, y, z, ry]) => model(f, { x, y, z, ry }, ZONES.t));
+    (D.THP || []).forEach(([f, x, y, z, ry]) => model(f, { x, y, z, ry }, STAGE));   // v11f: furniture for everyone (owner saw none: the "up there" zone never switched on for him, but the furniture's solid boxes were there = invisible objects)
     // v11c: wayfinding words in the treehouse (up to the lookout, down to the lift, out to the balconies), gently bobbing
-    (D.THS || []).forEach(([f, x, y, z, ry, s], k) => { const g = el("m-group", { x, y, z, ry }, ZONES.t), b = el("m-group", {}, g);
+    (D.THS || []).forEach(([f, x, y, z, ry, s], k) => { const g = el("m-group", { x, y, z, ry }, STAGE), b = el("m-group", {}, g);
       anim(b, "y", -0.08, 0.08, 3400 + k * 53, { pingPong: true, easing: "easeInOutSine" }); model(f, S3(s), b); });
     (D.THF || []).forEach(([x, y, z, ry], k) => {
-      const g = el("m-group", { x, y, z, ry: ry || 0 }, ZONES.t);
+      const g = el("m-group", { x, y, z, ry: ry || 0 }, STAGE);
       [[0, 0.95, 640, 820], [90, 0.78, 760, 980]].forEach(([r, s, p1, p2], j) => {
         const a = el("m-group", { ry: r }, g); anim(a, "sy", s * 0.86, s * 1.1, p1 + k * 37, { pingPong: true, easing: "easeInOutSine" });
         const b = el("m-group", {}, a); anim(b, "sx", 0.94, 1.06, p2, { pingPong: true, easing: "easeInOutSine" });
@@ -62,7 +70,12 @@
     D.S.forEach(([fi, z, lv, ci]) => {
       const [g, a] = seat(lv, zoneGroup(z));
       model(F(fi), a, g);
-      if (ci >= 0) colModel(F(ci), a, z === 0 ? g : seat(lv, STAGE)[0]);
+      if (ci >= 0) { const c = colModel(F(ci), a, z === 0 ? g : seat(lv, STAGE)[0]);
+        // v11f: standing on the crown floor / the treehouse also tells us you are "up there" (the golden-hour sky), even when the
+        // position tracker says nothing; touching any other floor ends it
+        const up = /^own_(crown|treehouse)_col/.test(F(ci));
+        c.setAttribute("collision-interval", "500");
+        on(c, "collisionstart", (e) => touchZone(e, up)); if (up) on(c, "collisionmove", (e) => touchZone(e, up)); }
     });
     // the trunk's own solid layer (bark shell, hollow wall, doorway tunnels, crown floor) - one clean shape, world space
     (D.CO || []).forEach((ci) => colModel(F(ci), {}, STAGE));
@@ -196,7 +209,7 @@
       const pos = ok(er) ? er : ok(dr) ? { x: dr.x - S.x, y: dr.y - S.y, z: dr.z - S.z } : null;
       if (!pos) return;
       const p = pl(id); p.x = pos.x; p.y = pos.y; p.z = pos.z; p.t = now();
-      const z = zoneOf(p); ZKNOWN.add(id); ["r", "c", "t"].forEach((k) => { if (z[k]) ZSET[k].add(id); else ZSET[k].delete(id); });
+      const z = zoneOf(p); ZKNOWN.add(id); ["r", "c", "t"].forEach((k) => { if (z[k] || (k === "t" && now() - (TOUCH_T.get(id) || -1e9) < 3000)) ZSET[k].add(id); else ZSET[k].delete(id); });
       moveMark(p); moveSign(p);
       RR.onPos(p);
     };
@@ -663,7 +676,13 @@
         if (a === "up" || a === "down") { G.vol = clamp(G.vol + (a === "up" ? 0.2 : -0.2), 0.2, 2); if (G.ph === "glyde") musicOn(); return "MUSIC " + Math.round(G.vol * 100) + "%"; }
         return "music on | off | up | down"; }
       if (c === "show") { return sing() ? "THE TREE SINGS" : "WAIT A MOMENT - IT IS STILL SINGING"; }
-      if (c === "sound") { const a = String(parts[1] || "").toLowerCase(), want = a === "on" ? true : a === "off" ? false : !SOUND; soundSet(want); return want ? "SOUND ON" : "SOUND OFF - SILENT (DEFAULT)"; }
+      if (c === "sky") { const a = String(parts[1] || "").toLowerCase(); nightSky(a === "on" ? true : a === "off" ? false : !NIGHT); return NIGHT ? "NIGHT SKY ON" : "NIGHT SKY OFF - DAYLIGHT"; }
+      if (c === "sound") {
+        const a = String(parts[1] || "").toLowerCase(), b = String(parts[2] || "").toLowerCase();
+        const cats = Object.keys(SND_CATS).concat(["effects"]);
+        if (cats.includes(a)) { const on = b === "on" ? true : b === "off" ? false : MUTE.has(a); if (on) MUTE.delete(a); else MUTE.add(a); soundRefresh(); return "SOUND " + a.toUpperCase() + (on ? " ON" : " OFF"); }
+        SOUND = a === "on" ? true : a === "off" ? false : !SOUND; soundRefresh();
+        return SOUND ? "SOUND ON" + (MUTE.size ? " (MUTED: " + Array.from(MUTE).join(", ").toUpperCase() + ")" : "") : "ALL SOUND OFF"; }
       if (c === "lite") { const a = String(parts[1] || "").toLowerCase(), want = a === "on" ? true : a === "off" ? false : !G.lite; if (want === G.lite) return "LITE MODE IS ALREADY " + (want ? "ON" : "OFF");
         G.lite = want; LITE_SET.forEach((g) => { if (want) { g._home = g.parentNode; if (g._home) g.remove(); } else if (g._home) { g._home.appendChild(g); g._home = null; } });
         return "LITE MODE " + (want ? "ON - THE CIRCLING MOTHS ARE REMOVED" : "OFF - EVERYTHING IS BACK"); }
@@ -674,7 +693,7 @@
     function game() {
       const crews = {}; CREWS.forEach((c) => { crews[c] = { n: (G.crews[c] || []).length, up: crewAlive(c), pts: G.pts[c] || 0 }; });
       return { ph: G.ph, round: G.round, maxRounds: MAX_ROUNDS, crews, lobby: G.ph === "lobby" ? G.lobby : null, rank: G.result, up: alive().length,
-        elevator: EV.stops[E.at][0], liftBusy: E.busy, lit: BR.filter((b) => b.lit).length, lite: G.lite, sound: SOUND, music: G.music,
+        elevator: EV.stops[E.at][0], liftBusy: E.busy, lit: BR.filter((b) => b.lit).length, lite: G.lite, night: NIGHT, sound: SOUND, mute: Array.from(MUTE), music: G.music,
         inRooms: ZSET.r.size, inCave: ZSET.c.size, tracked: P.size };
     }
     function players() { return Array.from(P.values()).filter((p) => p.crew || p.pick).map((p) => [p.id, p.crew || p.pick || "", p.st, p.safeN]); }

@@ -74,7 +74,9 @@
     (parent || ROOT).appendChild(n);
     return n;
   }
-  const url = (f) => BASE + f + (f.endsWith(".mp3") ? "" : PACKED ? ".glb.gz" : ".glb") + VER;
+  // per-file cache version: bump ONLY the files whose contents changed under the same name (players keep the rest cached)
+  const FV = { own_bsh_base: "?v=10", own_bsh_cap_t: "?v=10", own_bsh_cap_v: "?v=10", own_bsh_stem: "?v=10", own_btower_t: "?v=10", own_btower_v: "?v=10" };
+  const url = (f) => BASE + f + (f.endsWith(".mp3") ? "" : PACKED ? ".glb.gz" : ".glb") + (FV[f] || VER);
   const model = (file, attrs, parent) => el("m-model", Object.assign({ src: url(file), collide: "false", "cast-shadows": "false" }, attrs || {}), parent);
   const LOOK = () => (SHOW_PADS ? { color: "#ff00ff", opacity: 0.35 } : { color: "#000000", visible: "false" });
   const COLS = [];                     // every invisible collider (so "pads" can show them)
@@ -134,12 +136,16 @@
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   // a sound at a spot, heard nearby only (Otherside fades m-audio with distance); at most 8 at once
   let SFX_N = 0;
-  // v11f (owner: "remove the annoying sounds ... set an option to turn sounds on in the controller but by default keep them off"):
-  // every sound is OFF until the host turns it on ("sound on" / the remote's SOUND button). Loops stay in place, just silent.
-  let SOUND = false; const LOOPS = new Set();
-  function soundSet(on) { SOUND = !!on; LOOPS.forEach((L) => { if (!L.a.parentNode) { LOOPS.delete(L); return; } L.a.setAttribute("volume", String(SOUND ? L.vol : 0)); }); }
+  // v11f sound switches (owner: "keep sound on automatically and have the option to turn it off in the remote and also ... turn off
+  // individual sounds like branches or elevators"): ON by default; the remote turns everything off/on ("sound off|on") or one kind
+  // ("sound branches off" ...). Muted loops stay in place at volume 0 so they come straight back.
+  const SND_CATS = { branches: /^ng_note/, elevator: /^ng_lift/, ambience: /^ng_ambience/, fire: /^fire_/, game: /^ng_(rr_music|tick|safe|drop|win)/ };
+  const sndCat = (f) => { for (const k in SND_CATS) if (SND_CATS[k].test(f)) return k; return "effects"; };
+  let SOUND = true; const MUTE = new Set(), LOOPS = new Set();
+  const audible = (f) => SOUND && !MUTE.has(sndCat(f));
+  function soundRefresh() { LOOPS.forEach((L) => { if (!L.a.parentNode) { LOOPS.delete(L); return; } L.a.setAttribute("volume", String(audible(L.f) ? L.vol : 0)); }); }
   function sfx(file, x, y, z, vol, parent) {
-    if (!SOUND) return;
+    if (!audible(file)) return;
     if (SFX_N >= 8) return; SFX_N++;
     const a = el("m-audio", { src: url(file), x, y, z, loop: "false", volume: vol || 0.8, "start-time": Math.round(now()) }, parent || LIVE_FX());
     later(7000, () => { a.remove(); SFX_N--; });
@@ -147,7 +153,7 @@
   // a looping sound that Otherside actually repeats: the start time is moved on every time it ends (the Spire's lift-music lesson)
   function loopSound(file, x, y, z, vol, lenMs, parent) {
     let t0 = Math.round(now());
-    const a = el("m-audio", { src: url(file), x, y, z, loop: "true", volume: SOUND ? vol : 0, "start-time": t0 }, parent); LOOPS.add({ a, vol });
+    const a = el("m-audio", { src: url(file), x, y, z, loop: "true", volume: audible(file) ? vol : 0, "start-time": t0 }, parent); LOOPS.add({ a, vol, f: file });
     const step = () => { if (!a.parentNode) return; while (t0 + lenMs <= now() + 50) t0 += lenMs; a.setAttribute("start-time", String(t0)); later(t0 + lenMs - now(), step); };
     later(lenMs, step);
     return a;

@@ -26,8 +26,12 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   cmd("remote", 99);
   cmd("build");
   check(/BUILT/.test(lastAck()), "build: " + lastAck());
-  check(all("m-audio").every((a) => a.getAttribute("volume") === "0"), "v11f: silent by default (every sound at volume 0)");
-  cmd("sound on"); check(/SOUND ON/.test(lastAck()), "sound on from the remote: " + lastAck());
+  check(all("m-audio").some((a) => a.getAttribute("volume") !== "0"), "v11f: sound on by default");
+  cmd("sound off"); check(/ALL SOUND OFF/.test(lastAck()) && all("m-audio").every((a) => a.getAttribute("volume") === "0"), "sound off from the remote mutes every loop");
+  cmd("sound on"); cmd("sound ambience off"); check(/AMBIENCE OFF/.test(lastAck()) && all("m-audio").filter((a) => /ng_ambience/.test(a.getAttribute("src"))).every((a) => a.getAttribute("volume") === "0"), "one kind off (ambience): " + lastAck());
+  cmd("sound ambience on");
+  cmd("sky off"); check(/DAYLIGHT/.test(lastAck()) && !all("m-model").some((m) => srcIs(m, "ng_sky")), "sky off removes the night dome");
+  cmd("sky on"); check(all("m-model").some((m) => srcIs(m, "ng_sky")), "sky on brings it back");
   const tags = new Set(all("*").map((n) => n.tagName.toLowerCase()));
   // v9: invisible boxes are allowed (solid floors/walls of the pod, click boxes) - nothing you can SEE is a primitive
   const seenCube = all("m-cube").filter((c) => c.getAttribute("visible") !== "false" && c.getAttribute("opacity") !== "0");
@@ -107,9 +111,9 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   // v11c: wayfinding words + the furniture, only in the treehouse zone
   { const inT = (m) => { let e = m; while (e && e !== doc.body) { if (e.getAttribute && e.getAttribute("visible-to") !== null && e.querySelector("m-model[src*='own_sky_gold']")) return true; e = e.parentElement; } return false; };
     const w = ["wd_lookout", "wd_down", "wd_balcony", "wd_lift"].map((n) => all("m-model").filter((m) => srcIs(m, n)));
-    check(w.every((a) => a.length > 0 && a.every(inT)), "treehouse wayfinding signs (lookout / down / balcony x" + w[2].length + " / lift), only up there");
+    check(w.every((a) => a.length > 0), "treehouse wayfinding signs (lookout / down / balcony x" + w[2].length + " / lift) - v11f: shown to everyone");
     const pr = all("m-model").filter((m) => /own_th_(bed|table|fireplace|shelf)/.test(m.getAttribute("src") || ""));
-    check(pr.length > 10 && pr.every(inT), "treehouse furniture (" + pr.length + " beds / tables / fireplaces / shelves) only up there"); }
+    check(pr.length > 10, "treehouse furniture (" + pr.length + " beds / tables / fireplaces / shelves) - v11f: shown to everyone"); }
   check(!all("m-model").some((m) => srcIs(m, "great_hall") && +((m.parentNode.getAttribute("y")) || m.getAttribute("y") || 0) > 200), "the old crown Lodge is gone");
   { const sky = all("m-model").find((m) => srcIs(m, "own_sky_gold")); const zone = sky.parentNode.parentNode;
     pos(7, 2, 262, 12); await sleep(1300);

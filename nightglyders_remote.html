@@ -545,7 +545,12 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       p = R.panel(R.left, "If people lag", "nobody loses progress");
       g = R.grid(p);
       ui.liteB = R.btn(g, "LITE MODE", "remove the circling moths", () => R.say(ui.lite ? "lite off" : "lite on"), { cls: "b-sky big1" });
-      ui.soundB = R.btn(g, "SOUND", "all sounds are off by default - turn them on or off for everyone", () => R.say(ui.sound ? "sound off" : "sound on"), { cls: "b-sky big1" });
+      ui.skyB = R.btn(g, "NIGHT SKY", "the night dome over the whole build - turn it off to see daylight", () => R.say(ui.night ? "sky off" : "sky on"), { cls: "b-sky big1" });
+      ui.soundB = R.btn(g, "SOUND", "every sound in the build, for everyone (on by default)", () => R.say(ui.sound ? "sound off" : "sound on"), { cls: "b-sky big1" });
+      ui.sndB = {};
+      [["branches", "BRANCH NOTES", "the ring when a branch lights up"], ["elevator", "ELEVATOR", "lift hum + arrival chime"], ["ambience", "AMBIENCE", "the forest night sound"],
+       ["fire", "FIREPLACES", "crackle in the treehouse"], ["game", "ROOST RUSH", "game music + ticks"], ["effects", "EFFECTS", "bells, sparkles, chimes"]].forEach(([k, lab, hint]) => {
+        ui.sndB[k] = R.btn(g, lab, hint, () => R.say("sound " + k + " " + ((ui.mute || []).includes(k) ? "on" : "off")), { cls: "b-sky" }); });
       R.btn(g, "REFRESH", "re-send the whole scene to everyone", () => R.say("refresh"), { cls: "b-warn big1" });
       ui.padsB = R.btn(g, "SHOW COLLIDERS", "see the invisible floors in pink (to check them)", () => R.say("pads"), { cls: "b-sky" });
 
@@ -555,7 +560,7 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
     },
     render(R) {
       const G = R.data.game; if (!G) return;
-      ui.built = !!G.built; ui.lite = !!G.lite; ui.sound = !!G.sound; ui.music = G.music !== false; ui.ph = G.ph; ui.maxR = G.maxRounds;
+      ui.built = !!G.built; ui.lite = !!G.lite; ui.night = G.night !== false; ui.sound = G.sound !== false; ui.mute = G.mute || []; ui.music = G.music !== false; ui.ph = G.ph; ui.maxR = G.maxRounds;
       setText(ui.buildB.lab, G.built ? "LIVE BUILD: ON" : "LIVE BUILD: OFF");
       setText(ui.buildB.sub, G.built ? "press to fold back into the lantern" : "press to raise the island + the tree");
       ui.buildB.classList.toggle("build-on", !!G.built); ui.buildB.classList.toggle("build-off", !G.built);
@@ -575,7 +580,9 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       setText(ui.litNow, G.built ? (G.lit || 0) + " branches lit right now" : "");
       setText(ui.liftNow, G.built ? "The pod is " + (G.liftBusy ? "busy, last at: " : "at: ") + (FLOOR[G.elevator] || G.elevator || "-") : "");
       setText(ui.liteB.lab, G.lite ? "LITE MODE: ON" : "LITE MODE: OFF"); R.lit(ui.liteB, !!G.lite);
-      setText(ui.soundB.lab, G.sound ? "SOUND: ON" : "SOUND: OFF"); R.lit(ui.soundB, !!G.sound);
+      setText(ui.skyB.lab, G.night !== false ? "NIGHT SKY: ON" : "NIGHT SKY: OFF (DAYLIGHT)"); R.lit(ui.skyB, G.night !== false);
+      setText(ui.soundB.lab, G.sound !== false ? "SOUND: ON" : "SOUND: OFF"); R.lit(ui.soundB, G.sound !== false);
+      Object.keys(ui.sndB).forEach((k) => { const on = !(G.mute || []).includes(k); R.lit(ui.sndB[k], on && G.sound !== false); });
       const st = { online: G.online || 0, rooms: G.inRooms || 0, cave: G.inCave || 0, up: G.up || 0 };
       for (const k in ui.where) setText(ui.where[k], st[k]);
       const PA = R.data.players || [];
