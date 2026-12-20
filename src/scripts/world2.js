@@ -482,6 +482,18 @@
     function boardNum(n) { const s = n === null || n === undefined ? "" : String(clamp(n, 0, 99)); if (s === numNow) return; numNow = s;
       BOARDS.forEach((b) => { while (b.num.firstChild) b.num.firstChild.remove(); s.split("").forEach((ch, i) => model("wd_d" + ch, Object.assign({ x: (i - (s.length - 1) / 2) * 1.5 }, S3(2.2)), b.num)); }); }
     boardWord("wd_roostrush");
+    // v11g HOW TO PLAY (owner: "how do i play this game in the basement im confused"): the rules in five gold lines, floating where you
+    // arrive - over the top of the rope ramp and past the Updraft's landing - each facing the way you walk in
+    function howTo(x, z, faceX, faceZ) {
+      const ry = (Math.atan2(faceX, faceZ) * 180) / Math.PI, g = el("m-group", { x, y: CF + 2.0, z, ry }, STAGE), b = el("m-group", {}, g);
+      anim(b, "y", -0.12, 0.12, 4200, { pingPong: true, easing: "easeInOutSine" });
+      model("wd_roostrush", Object.assign({ y: 3.9 }, S3(0.62)), b);
+      ["wd_rr1", "wd_rr2", "wd_rr3", "wd_rr4", "wd_rr5"].forEach((w, i) => model(w, Object.assign({ y: 2.75 - i * 0.55 }, S3(0.27)), b));
+    }
+    { const T = [17.7, 37.3], d = [17.7 - 70, 37.3 + 20], L = Math.hypot(d[0], d[1]), u = [d[0] / L, d[1] / L];
+      howTo(T[0] + u[0] * 5, T[1] + u[1] * 5, -u[0], -u[1]); }
+    if (D.UPD) { const Lp = D.UPD.path[D.UPD.path.length - 1], v = [AC[0] - Lp[0], AC[1] - Lp[2]], L = Math.hypot(v[0], v[1]), u = [v[0] / L, v[1] / L];
+      howTo(Lp[0] + u[0] * 6, Lp[2] + u[1] * 6, -u[0], -u[1]); }
     const MUSIC = el("m-group", {}, ARENA);
     function musicOn() { musicOff(); if (!G.music) return; [[22, 0], [-22, 0], [0, 22], [0, -22]].forEach(([x, z]) => loopSound("ng_rr_music.mp3", x, CF + 6, z, 0.55 * G.vol, MUSIC_MS, MUSIC)); }
     function musicOff() { while (MUSIC.firstChild) MUSIC.firstChild.remove(); }
