@@ -32,6 +32,15 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   cmd("sound ambience on");
   cmd("sky off"); check(/DAYLIGHT/.test(lastAck()) && !all("m-model").some((m) => srcIs(m, "ng_sky")), "sky off removes the night dome");
   cmd("sky on"); check(all("m-model").some((m) => srcIs(m, "ng_sky")), "sky on brings it back");
+  // v11j: the tree's fairy-light strings were removed (owner); the pod lights stay, switchable, nothing kept hidden
+  const nL = (f) => all("m-model").filter((m) => srcIs(m, f)).length;
+  check(nL("own_pod_lights") === 18 && nL("own_lights_br") + nL("own_lights_tr") + nL("own_lights_dk") === 0, "pod lights on at load (18), no strings on the tree");
+  cmd("lights off"); check(/LIGHTS OFF/.test(lastAck()) && nL("own_pod_lights") === 0, "lights off removes the pod lights (none kept hidden)");
+  cmd("lights on"); check(nL("own_pod_lights") === 18, "lights on brings them back");
+  check(nL("seed_lantern_lit") > 60 && nL("seed_lantern") <= 1, "every seed lantern is the lit one at load (" + nL("seed_lantern_lit") + ")");
+  cmd("lights lanterns off"); check(/OUT/.test(lastAck()) && nL("seed_lantern_lit") === 0 && nL("seed_lantern") > 60 && nL("own_pod_lights") === 18, "lights lanterns off: lanterns swap to unlit, pods stay");
+  cmd("lights off"); check(nL("seed_lantern_lit") === 0 && nL("own_pod_lights") === 0, "lights off: lanterns out + pod lights gone");
+  cmd("lights on"); check(nL("seed_lantern_lit") > 60 && nL("own_pod_lights") === 18, "lights on: all back");
   const tags = new Set(all("*").map((n) => n.tagName.toLowerCase()));
   // v9: invisible boxes are allowed (solid floors/walls of the pod, click boxes) - nothing you can SEE is a primitive
   const seenCube = all("m-cube").filter((c) => c.getAttribute("visible") !== "false" && c.getAttribute("opacity") !== "0");
@@ -65,7 +74,7 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   // ---- the elevator: parked at the Root Hall, lid open; call it to the village with the village lantern
   const T = window.__NG_TEST;
   const pod = all("m-model").find((m) => srcIs(m, "elevator_pod_e")).parentNode.parentNode;
-  const lanterns = all("m-model").filter((m) => srcIs(m, "seed_lantern") && m.parentNode.parentNode && m.getAttribute("sx") === "2");
+  const lanterns = all("m-model").filter((m) => srcIs(m, "seed_lantern_lit") && m.parentNode.parentNode && m.getAttribute("sx") === "2");
   console.log("  call lanterns:", lanterns.length);
   const gates = all("m-model[collide=true]").filter((m) => srcIs(m, "own_pad_col") && m.getAttribute("rx") === "-90");
   check(gates.length === 2, "landing shields: " + gates.length + " at y " + gates.map((g) => g.getAttribute("y")).join(","));

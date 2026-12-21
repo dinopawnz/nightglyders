@@ -31,7 +31,7 @@ items += [dict(f=n, t=[[0, 0, 0, 0, 0, 0, 1, 1, 1]]) for n in C.get("ramps", [])
 if os.environ.get("NEWPODS", "1") == "1":                    # v11h: the pod houses as the page places them (bigger, enterable)
     items = [it for it in items if it["f"] != "pod_house" and it.get("tag") != "fungus"]
     for (_lv,) in _D["POD"]:
-        items += [dict(f="own_pod_shell", t=[_lv]), dict(f="own_pod_in", t=[_lv])]
+        items += [dict(f="own_pod_shell", t=[_lv]), dict(f="own_pod_in", t=[_lv])] + ([dict(f="own_pod_lights", t=[_lv])] if os.environ.get("PODLIGHTS") else [])
     for _fi, _z, _lv, _ci in _D["S"]:
         if _D["F"][_fi] in ("own_trail", "own_moth_landing", "own_gatefacade"): items.append(dict(f=_D["F"][_fi], t=[_lv]))
 if os.path.exists("/home/claude/ng/meshy/moth_rides.json"):                                                      # v9 riding moths (at their start)

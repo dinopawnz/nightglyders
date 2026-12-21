@@ -70,9 +70,14 @@
     }
 
     // ---------------------------------------------------------------- THE STATIC WORLD (models + their invisible model colliders)
+    // v11j (owner: "the tree already has lantern decorations. just give light to those"): every seed lantern is the LIT one
+    // (seed_lantern_lit: bright amber panes) unless the host turns the lanterns off - then they swap back to the plain lantern
+    const LANTERNS = []; let LANTERN_ON = true;
+    const lanternFile = () => (LANTERN_ON ? "seed_lantern_lit" : "seed_lantern");
+    const lantern = (a, g) => { const m = model(lanternFile(), a, g); LANTERNS.push(m); return m; };
     D.S.forEach(([fi, z, lv, ci]) => {
       const [g, a] = seat(lv, zoneGroup(z));
-      model(F(fi), a, g);
+      if (F(fi) === "seed_lantern") lantern(a, g); else model(F(fi), a, g);
       if (ci >= 0) { const c = colModel(F(ci), a, z === 0 ? g : seat(lv, STAGE)[0]);
         // v11f: standing on the crown floor / the treehouse also tells us you are "up there" (the golden-hour sky), even when the
         // position tracker says nothing; touching any other floor ends it
@@ -232,6 +237,26 @@
       model("own_pod_shell", b, top); model("own_pod_in", b, top); colModel("own_pod_col", b, top);
     });
 
+    // ---------------------------------------------------------------- v11j TREE LIGHTS (owner: "some lights around the tree would be
+    // awesome especially lights that we can manually turn on and off").  Fairy-light strings (own_lights.py): swags along the glide
+    // branches, spirals up the trunk, swags on the deck rails, and a loop inside every pod.  Each set is its own group; switching a
+    // set off REMOVES its model (never kept hidden - hidden models still cost frame rate), on adds it back.  All on at load.
+    // (owner, after seeing it: "it kind of looks like you wrapped the whole tree in christmas lights. please remove that" - the branch,
+    //  trunk and deck strings are gone; only the lights inside the pod houses remain, still switchable)
+    const LIGHT_SETS = { pods: null };
+    const LIGHTS = {}, LG = {};
+    function lightSet(k, on) {
+      on = !!on; if (LIGHTS[k] === on && LG[k]) return;
+      LIGHTS[k] = on; if (!LG[k]) LG[k] = el("m-group", {}, STAGE);
+      const g = LG[k]; while (g.firstChild) g.firstChild.remove(); if (!on) return;
+      if (k === "pods") D.POD.forEach(([lv]) => { const [pg, a] = seat(lv, g), top = el("m-group", { x: a.x || 0, y: a.y || 0, z: a.z || 0 }, pg);
+        const b = Object.assign({}, a); delete b.x; delete b.y; delete b.z; model("own_pod_lights", b, top); });   // (placed exactly like the pod itself)
+      else LIGHT_SETS[k].forEach((f) => model(f, {}, g));
+    }
+    Object.keys(LIGHT_SETS).forEach((k) => lightSet(k, true));
+    function lanternsSet(on) { LANTERN_ON = !!on; LANTERNS.forEach((m) => m.setAttribute("src", url(lanternFile()))); LIGHTS.lanterns = LANTERN_ON; }
+    LIGHTS.lanterns = true;
+
     // ---------------------------------------------------------------- PLAYERS (positions from the probe)
     const P = new Map();
     const pl = (id) => { let p = P.get(id); if (!p) { p = { id, x: 0, y: 0, z: 0, t: 0, crew: null, pick: null, st: "none", mk: null, mkKey: "", sg: null, sgKey: "", tempUntil: 0, roosted: 0, perch: new Map(), safeN: 0 }; P.set(id, p); } return p; };
@@ -387,7 +412,7 @@
       let isDoor = false;
       if (gate === "door") { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = el("m-group", {}, gg); model("own_th_door", {}, g); colModel("own_th_door_col", {}, g); isDoor = true; }   // v11 treehouse door
       else if (gate) { const gg = el("m-group", { y, ry: 90 - az }, STAGE); g = colModel("own_pad_col", { z: gate[0], y: gate[1], rx: -90, sx: gate[2], sy: gate[2], sz: gate[2] }, gg); }
-      const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)); model("seed_lantern", S3(2.0), lg);
+      const lg = el("m-group", { x: call[0], y: call[1], z: call[2] }, zoneGroup(zn)); lantern(S3(2.0), lg);
       const hb = hitBox({ y: -1.3, width: 2.2, height: 3.0, depth: 2.2 }, lg);
       on(hb, "click", (e) => request(k, e.detail && e.detail.connectionId));
       // v10: CALL PAD - a small glowing lily pad on the floor 8 m out from the lift with "Call the Lift" over it.
@@ -507,6 +532,12 @@
       if (c === "music") return RAID.cmd(["raid", "music"].concat(parts.slice(1)));
       if (c === "show") { return sing() ? "THE TREE SINGS" : "WAIT A MOMENT - IT IS STILL SINGING"; }
       if (c === "zones") { const a = String(parts[1] || "").toLowerCase(); ZONING = a === "on" ? true : a === "off" ? false : !ZONING; zonePaint(); return ZONING ? "ZONES ON - THE TRUNK AND CAVE ONLY SHOW TO PLAYERS IN THEM (FASTER)" : "ZONES OFF - EVERYONE SEES EVERYTHING"; }
+      if (c === "lights") {          // lights on|off  |  lights branches|trunk|decks|pods on|off
+        const a = String(parts[1] || "").toLowerCase(), b = String(parts[2] || "").toLowerCase(), sets = Object.keys(LIGHT_SETS);
+        if (a === "lanterns") { const on = b === "on" ? true : b === "off" ? false : !LANTERN_ON; lanternsSet(on); return "LANTERNS " + (on ? "LIT" : "OUT"); }
+        if (sets.includes(a)) { const on = b === "on" ? true : b === "off" ? false : !LIGHTS[a]; lightSet(a, on); return "TREE LIGHTS: " + a.toUpperCase() + (on ? " ON" : " OFF"); }
+        const anyOn = sets.some((k) => LIGHTS[k]) || LANTERN_ON, on = a === "on" ? true : a === "off" ? false : !anyOn;
+        sets.forEach((k) => lightSet(k, on)); lanternsSet(on); return on ? "LIGHTS ON - LANTERNS LIT, POD LIGHTS ON" : "LIGHTS OFF"; }
       if (c === "sky") { const a = String(parts[1] || "").toLowerCase(); nightSky(a === "on" ? true : a === "off" ? false : !NIGHT); return NIGHT ? "NIGHT SKY ON" : "NIGHT SKY OFF - DAYLIGHT"; }
       if (c === "sound") {
         const a = String(parts[1] || "").toLowerCase(), b = String(parts[2] || "").toLowerCase();
@@ -523,7 +554,7 @@
     }
     function game() {
       return { ph: "open", raid: RAID.state(),
-        elevator: EV.stops[E.at][0], liftBusy: E.busy, lit: BR.filter((b) => b.lit).length, lite: G.lite, night: NIGHT, zones: ZONING, sound: SOUND, mute: Array.from(MUTE),
+        elevator: EV.stops[E.at][0], liftBusy: E.busy, lit: BR.filter((b) => b.lit).length, lite: G.lite, night: NIGHT, lights: Object.assign({}, LIGHTS), zones: ZONING, sound: SOUND, mute: Array.from(MUTE),
         inRooms: ZSET.r.size, inCave: ZSET.c.size, tracked: P.size };
     }
     function players() { return []; }

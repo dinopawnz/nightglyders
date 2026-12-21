@@ -16,5 +16,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const txt = w.document.body.textContent;
   console.log(errs.length ? "FAIL errors: " + errs.join(" | ").slice(0, 600) : "PASS remote renders with no errors");
   console.log(/BOARDING/.test(txt) && /OPEN THE ARENA/.test(txt) && /FIST SLAM/.test(txt) ? "PASS raid panel shows BOARDING + controls" : "FAIL raid panel text: " + txt.slice(0, 300));
+  console.log(/ALL LIGHTS: ON/.test(txt) && /LANTERNS/.test(txt) && /POD LIGHTS/.test(txt) ? "PASS lights panel shows ALL LIGHTS: ON + LANTERNS + POD LIGHTS" : "FAIL lights panel");
   process.exit();
 })();

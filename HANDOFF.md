@@ -979,3 +979,11 @@ user tests the BRANCH through nightglyders_v11test.html.
 - **Arena skin:** `own_raidtex.py` swaps the snowflake mandala for a root sigil and the snowflake tiles for leaf runes. `own_cavebright.py` brightens the cave.
 - **Remote:** Roost Rush + Music panels replaced by the Root Guardian raid panel and a raid scoreboard.
 - **Tests:** sim 24/24 bots (cave bot walks lift pod -> arena middle), page test 69 PASS, `src/test/remote_test.js` PASS.
+
+## 17. v11j (pushed 2026-12-21, owner approved) - lit lanterns + lived-in pods
+- **Lanterns:** `own_lanternlit.py` -> `seed_lantern_lit` (amber panes emissive strength 7). All 66 tree lanterns + 5 elevator call lanterns use it by default; `lights lanterns off` swaps them back to plain `seed_lantern` (src swap, nothing hidden).
+- **Pods:** `own_podwindows.py` (shell windows glow warm, from `own_pod_shell_base.glb`), `own_podglow.py` (warm wall/floor self-light + brighter lantern, from `own_pod_in_base.glb`; the doorway rim stays as it was). `own_pod_lights` = a loop of small bulbs under each pod's roof + a swag over the bed (from `own_lights.py pod`).
+- **REJECTED by the owner:** fairy-light strings on the branches / trunk / deck rails ("looks like you wrapped the whole tree in christmas lights") and lights round the pod doors. `own_lights.py` can still build them (br/tr/dk) but they are NOT in the build - don't bring them back.
+- **Remote:** "Lights" panel - ALL LIGHTS, LANTERNS, POD LIGHTS. Commands `lights on|off`, `lights lanterns|pods on|off`.
+- **Cache:** FV ?v=12 for own_cave (v11i brightening never reached cached players), own_pod_shell, own_pod_in.
+- **Tests:** page test 76 PASS / 0 FAIL, remote test PASS.

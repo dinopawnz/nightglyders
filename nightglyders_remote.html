@@ -545,6 +545,13 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       Object.keys(FLOOR).forEach((k) => R.btn(g, FLOOR[k].split(" (")[0], FLOOR[k].includes("(") ? FLOOR[k].split(" (")[1].replace(")", "") : "", () => R.say("lift " + k), { cls: "b-sky" }));
       R.note(p, "Players call the pod by stepping on the glowing Call the Lift pad (or the hanging lantern) at any floor, and pick a floor by clicking its name inside the pod. It now goes all the way up to THE TREEHOUSE. Without the lift: THE CLIMB (glowing ledges and riding moths up the inside of the trunk, starting by the Root Hall entrance) and THE UPDRAFT (the mossy sinkhole left of the lantern path: jump in and glyde down, or ride the moth into the cave).");
 
+      p = R.panel(R.left, "Lights", "the tree's hanging lanterns + the lights inside the pod houses - all on when the build loads");
+      g = R.grid(p);
+      ui.lightsB = R.btn(g, "ALL LIGHTS", "lanterns + pod lights together", () => R.say(ui.anyLight ? "lights off" : "lights on"), { cls: "b-sky big1" });
+      ui.lgtB = {};
+      [["lanterns", "LANTERNS", "the seed lanterns hanging round the tree (lit / out)"], ["pods", "POD LIGHTS", "the little lights inside the 18 pods"]].forEach(([k, lab, hint]) => {
+        ui.lgtB[k] = R.btn(g, lab, hint, () => R.say("lights " + k + " " + ((ui.lights || {})[k] ? "off" : "on")), { cls: "b-sky" }); });
+
       p = R.panel(R.left, "If people lag", "nobody loses progress");
       g = R.grid(p);
       ui.liteB = R.btn(g, "LITE MODE", "remove the circling moths", () => R.say(ui.lite ? "lite off" : "lite on"), { cls: "b-sky big1" });
@@ -584,6 +591,9 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       setText(ui.litNow, G.built ? (G.lit || 0) + " branches lit right now" : "");
       setText(ui.liftNow, G.built ? "The pod is " + (G.liftBusy ? "busy, last at: " : "at: ") + (FLOOR[G.elevator] || G.elevator || "-") : "");
       setText(ui.liteB.lab, G.lite ? "LITE MODE: ON" : "LITE MODE: OFF"); R.lit(ui.liteB, !!G.lite);
+      ui.lights = G.lights || {}; ui.anyLight = Object.values(ui.lights).some(Boolean);
+      setText(ui.lightsB.lab, ui.anyLight ? "ALL LIGHTS: ON" : "ALL LIGHTS: OFF"); R.lit(ui.lightsB, ui.anyLight);
+      Object.keys(ui.lgtB).forEach((k) => R.lit(ui.lgtB[k], !!ui.lights[k]));
       setText(ui.skyB.lab, G.night !== false ? "NIGHT SKY: ON" : "NIGHT SKY: OFF (DAYLIGHT)"); R.lit(ui.skyB, G.night !== false);
       ui.zones = !!G.zones; setText(ui.zoneB.lab, G.zones ? "ZONES: ON (FASTER)" : "ZONES: OFF (SEE ALL)"); R.lit(ui.zoneB, !!G.zones);
       setText(ui.soundB.lab, G.sound !== false ? "SOUND: ON" : "SOUND: OFF"); R.lit(ui.soundB, G.sound !== false);
