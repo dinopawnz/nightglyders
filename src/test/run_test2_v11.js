@@ -92,7 +92,7 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
     check(n("own_pod_shell") === 18 && n("own_pod_in") === 18 && n("own_pod_col") === 18 && n("pod_house") === 0, "18 enterable pod houses (shell + room + solid), no old pods");
     check(n("own_moth_landing") === 1 && n("glow_moth_teal") >= 1 && n("wd_mothride") === 3, "Moth Ride: landing mushroom, the moth, 3 signs");
     check(n("own_gatefacade") === 1 && n("own_gatefacade_col") === 1, "front door: root facade + solid");
-    check(n("shelf_fungus") === 8, "the trunk's shelf fungi are gone (only the 8 in the cave): " + n("shelf_fungus"));
+    check(n("shelf_fungus") === 6, "the trunk's shelf fungi are gone (only the 6 in the cave outside the raid arena): " + n("shelf_fungus"));
     const zr = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
     cmd("zones on"); await sleep(400); const zon = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
     cmd("zones off"); await sleep(400); const zoff = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
@@ -141,16 +141,6 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
     const pa = Array.from(pod.children).filter((c) => c.tagName.toLowerCase() === "m-attr-anim" && c.getAttribute("attr") === "y").slice(-1)[0];
     check(ok && pa && Math.abs(+pa.getAttribute("end") - (239.28 - 1.13)) < 0.2, "pod rides up to the treehouse and its door rises (" + (pa && pa.getAttribute("end")) + ")");
     cmd("lift cave"); await sleep(6000); }
-  // ---- ROOST RUSH: 8 players on the lily pads in all four quarters
-  const AC = [0, 55], CF = -85;
-  // v10: pads alone (no positions): standing on a crew pad's join box opens crews and picks that crew
-  { const crewBox = (c) => { const m = all("m-model").find((x) => new RegExp("own_pad_" + c + "\\.").test(x.getAttribute("src") || ""));
-      return m.parentNode.querySelector("m-group > m-cube[collide=true]"); };
-    ["red", "teal", "mustard", "cream"].forEach((c, i) => { const b = crewBox(c); check(!!b, "join box on " + c); ev(b, "collisionstart", { connectionId: 50 + i }); });
-    check(/CREWS OPEN/.test(acks().join("\n")), "standing on a pad opens crews");
-    for (let t = 0; t < 4; t++) { await sleep(300); ["red", "teal", "mustard", "cream"].forEach((c, i) => ev(crewBox(c), "collisionmove", { connectionId: 50 + i })); }
-    cmd("start"); check(/RED [1-9].*TEAL [1-9].*MUSTARD [1-9].*CREAM [1-9]/.test(lastAck()), lastAck());
-    cmd("stop"); ["red", "teal", "mustard", "cream"].forEach((c, i) => ev(crewBox(c), "collisionend", { connectionId: 50 + i })); await sleep(200); }
   // v10: the lift's call pads - pod at the cave, step on the village call pad -> it comes up
   { const calls = all("m-model").filter((m) => /wd_call/.test(m.getAttribute("src") || ""));
     check(calls.length === 5, "5 call signs");
@@ -167,63 +157,37 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
     for (let t = 0; t < 5; t++) { ev(byY[3], "collisionmove", { connectionId: 77 }); await sleep(100); }
     const n1 = Array.from(pod.children).filter((c) => c.tagName.toLowerCase() === "m-attr-anim" && c.getAttribute("attr") === "y").length;
     check(n1 === n0, "standing on the call pad while the pod is here does nothing (" + n0 + " -> " + n1 + ")"); }
-  cmd("play"); check(/CREWS OPEN/.test(lastAck()), "play: crews open");
-  const spots = [[-15, 10], [-12, 14], [15, 10], [12, 16], [-14, -12], [-10, -16], [14, -12], [11, -17]].map(([x, z]) => [AC[0] + x, AC[1] + z]);
-  spots.forEach(([x, z], i) => pos(i + 1, x, CF + 0.9, z));
+  // ---- v11i THE ROOT GUARDIAN RAID (the ice castle's raid, in the cave)
+  check(!all("m-model").some((m) => /own_pad_(red|teal|mustard|cream)|own_perch_lit|wd_roostrush|wd_rr\d/.test(m.getAttribute("src") || "")), "Roost Rush, its lily pads, roosts and how-to signs are gone");
+  cmd("start"); check(/ROOST RUSH IS GONE/.test(lastAck()), "old start command points to the raid");
+  const st = () => JSON.parse(doc.getElementById("ng-remote").getAttribute("data-game")).raid;
+  cmd("raid easy"); cmd("raid start"); check(/BOARDING/.test(lastAck()), "raid start: " + lastAck());
+  const n = (f) => all("m-model").filter((m) => srcIs(m, f)).length;
   await sleep(300);
-  console.log("  crew moths:", all("m-model").filter((m) => /glow_moth_/.test(m.getAttribute("src"))).map((m) => m.getAttribute("src").match(/glow_moth_(\w+)/)[1]).join(","));
-  cmd("start"); console.log("  " + lastAck());
-  // v10 seats: round 1 (8 up): 6 seats on 2 roosts (3 + 3). Players 1-5 pile onto roost A, 6 onto roost B, 7 + 8 nowhere.
-  // -> A seats only its first 3 and goes dark; safe = 1,2,3,6 (4), out = 4,5,7,8.  Then the survivors keep roosting.
-  const litGroups = () => Array.from(new Set(all("m-model").filter((m) => srcIs(m, "own_perch_lit") || srcIs(m, "own_perch")).filter((m) => m.parentNode.querySelector("m-group > m-cube")).map((m) => m.parentNode)));
-  const boxOf = (g) => g.querySelector("m-group > m-cube[collide=true]");
-  let rounds = 0, darkSeen = false, r1 = null;
-  for (let step = 0; step < 600 && rounds < 12; step++) {
-    await sleep(100);
-    spots.forEach(([x, z], i) => pos(i + 1, x, CF + 0.9, z));
-    if (/ROOST RUSH RESULT/.test(acks().join("\n"))) break;
-    let lit = litGroups();
-    if (lit.length && !lit[0]._done) {
-      await sleep(400); lit = litGroups();
-      lit.forEach((g) => (g._done = true)); rounds++;
-      const alive = JSON.parse(doc.getElementById("ng-remote").getAttribute("data-game")).up;
-      if (rounds === 1) {
-        check(lit.length === 2, "round 1: 8 up -> 2 roosts (" + lit.length + ")");
-        for (const id of [1, 2, 3, 4, 5]) { ev(boxOf(lit[0]), "collisionstart", { connectionId: id }); await sleep(20); }
-        darkSeen = lit[0].querySelector("m-model[src*='own_perch.glb']") !== null || Array.from(lit[0].children).some((m) => srcIs(m, "own_perch") && !srcIs(m, "own_perch_lit") && m.getAttribute("visible") !== "false");
-        ev(boxOf(lit[1]), "collisionstart", { connectionId: 6 });
-        check(darkSeen, "roost A goes dark once its 3 seats are taken");
-      } else {
-        // everyone still up lands on the first roost (more than its seats if possible)
-        for (const id of [1, 2, 3, 4, 5, 6, 7, 8]) { ev(boxOf(lit[0]), "collisionstart", { connectionId: id }); await sleep(10); }
-      }
-      console.log("  round " + rounds + ": " + lit.length + " lit roosts, " + alive + " up");
-    }
-    const d = acks().filter((t) => /DROP! ROUND 1:/.test(t))[0]; if (d && !r1) { r1 = d; check(/4 SAFE, 4 OUT/.test(d), "round 1 seats: " + d); }
-  }
-  await sleep(500);
-  acks().filter((t) => /DROP|RESULT|ROUND/.test(t)).forEach((t) => console.log("  > " + t));
-  const out = JSON.parse(doc.getElementById("ng-remote").getAttribute("data-out") || "{\"l\":[]}").l;
-  check(out.some((m) => m.type === "result" && m.game === "roostrush"), "result emitted: " + JSON.stringify(out.slice(-1)[0] && out.slice(-1)[0].rank));
-  const g = JSON.parse(doc.getElementById("ng-remote").getAttribute("data-game"));
-  check(!g.err, "no script error (" + (g.err || "none") + ")");
+  check(n("rg_body") === 1 && n("rg_base") === 1 && n("rg_fist") === 2 && n("icq_blade") === 16 && n("icr_arena") === 1, "the Root Guardian rises: body, root mound, 2 fists, 16 life blades, the arena floor");
+  const G0 = all("m-model").find((m) => srcIs(m, "icr_arena")).parentNode.parentNode;
+  check(Math.abs(+G0.getAttribute("y") + 109.98) < 0.01 && Math.abs(+G0.getAttribute("z") + 130) < 0.01, "the arena sits on the cave floor at (0, -110, -130)");
+  check(n("icr_plat_a") === 18 && n("icr_plat_d") === 36, "108 platforms in 4 rings (" + n("icr_plat_a") + "+" + n("icr_plat_b") + "+" + n("icr_plat_c") + "+" + n("icr_plat_d") + ")");
+  const wallPads = () => all("m-cube").filter((c) => c.getAttribute("height") === "62").length;
+  check(wallPads() === 0, "no invisible wall while boarding (walk in from anywhere)");
+  check(!all("m-audio").some((a) => /ic_raid_song/.test(a.getAttribute("src") || "")), "no frozen song");
+  // players walk onto platforms (their pads report them)
+  const platPads = all("m-cube").filter((c) => c.getAttribute("collision-interval") === "250" && c.parentNode && c.parentNode.querySelector(":scope > m-group > m-model[src*='icr_plat_']"));
+  check(platPads.length >= 100, "platform pads: " + platPads.length);
+  for (let i = 0; i < 6; i++) ev(platPads[i * 7], "collisionstart", { connectionId: 60 + i, position: { x: 0, y: 0, z: 0 } });
+  cmd("raid go"); check(/THORNS IN 10/.test(lastAck()), "raid go: " + lastAck());
+  let fight = false; for (let t = 0; t < 140 && !fight; t++) { await sleep(100); fight = st().ph === "fight"; }
+  check(fight, "the fight starts (" + st().ph + ", " + (st().n || 0) + " raiders, its life " + st().hp + ")");
+  check(wallPads() === 52, "the invisible wall goes up when the fight starts (" + wallPads() + ")");
+  cmd("raid attack slam"); await sleep(200); check(!/WAIT|NO RAID/.test(lastAck()), "it attacks: " + lastAck());
+  cmd("raid hp-"); cmd("raid hp-"); check(/ITS LIFE/.test(lastAck()), lastAck());
+  for (let k = 0; k < 12 && st().ph === "fight"; k++) cmd("raid hp-");
+  await sleep(300); check(st().ph === "won", "beat it down: " + st().ph);
+  cmd("raid close"); check(/FOLDS IN 10/.test(lastAck()), "close the arena: " + lastAck());
+  let gone = false; for (let t = 0; t < 250 && !gone; t++) { await sleep(100); gone = n("rg_body") === 0 && st().ph !== "closing"; }
+  check(gone, "the arena folds away (" + n("rg_body") + " bodies left, " + st().ph + ")");
+  { const g = JSON.parse(doc.getElementById("ng-remote").getAttribute("data-game")); check(!g.err, "no script error (" + (g.err || "none") + ")"); }
   check(errors.length === 0, "no window errors " + errors.join("; "));
-  // ---- solo: one player keeps playing round after round until they miss a roost (no instant "win")
-  await sleep(16000);
-  cmd("stop"); await sleep(200);
-  { const b = (c) => { const m = all("m-model").find((x) => new RegExp("own_pad_" + c + "\\.").test(x.getAttribute("src") || "")); return m.parentNode.querySelector("m-group > m-cube[collide=true]"); };
-    ev(b("teal"), "collisionstart", { connectionId: 9 }); await sleep(200);
-    cmd("start"); check(/START - .*TEAL 1/.test(lastAck()), "solo start: " + lastAck());
-    let survived = 0, wasLit = false; const nRes = acks().filter((t) => /ROOST RUSH RESULT/.test(t)).length;
-    for (let step = 0; step < 600; step++) {
-      await sleep(100);
-      if (acks().filter((t) => /ROOST RUSH RESULT/.test(t)).length > nRes) break;
-      const lit = litGroups();
-      if (lit.length && !wasLit) { await sleep(300); survived++; if (survived < 3) ev(boxOf(lit[0]), "collisionstart", { connectionId: 9 }); }
-      wasLit = lit.length > 0;
-    }
-    const res = acks().filter((t) => /RESULT/.test(t)).slice(-1)[0] || "";
-    check(/TEAL 0 UP \/ 2 PTS/.test(res) && /EVERYONE DROPPED/.test(res), "solo: kept playing, scored 2 rounds, out when they missed (" + res + ")"); }
   cmd("lift roots"); check(/ELEVATOR CALLED/.test(lastAck()), lastAck());
   cmd("lite on"); check(/LITE MODE ON/.test(lastAck()), "lite on");
   cmd("pads"); check(/COLLIDERS SHOWN/.test(lastAck()), "pads");

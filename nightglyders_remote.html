@@ -491,44 +491,47 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
   const CREWS = [["red", "Red", "#e5533d", "front-left"], ["teal", "Teal", "#2fd3c8", "front-right"], ["mustard", "Mustard", "#e8b530", "back-left"], ["cream", "Cream", "#f3e6c8", "back-right"]];
   const PH = { unbuilt: ["NOT BUILT", "bad"], idle: ["WAITING", "idle"], lobby: ["CREWS OPEN", "lobby"], ready: ["COUNTING IN", "count"], glyde: ["GLYDE! (MUSIC)", "play"],
                find: ["FIND A ROOST!", "count"], drop: ["DROP!", "play"], results: ["RESULTS", "over"] };
-  const FLOOR = { cave: "The Hollow (cave + Roost Rush)", roots: "Root Hall (ground)", hearth: "Hearth Ring (82 m)", village: "Glyder Village (160 m)", crown: "The Treehouse (top, 239 m)" };
+  const FLOOR = { cave: "The Hollow (cave + the raid)", roots: "Root Hall (ground)", hearth: "Hearth Ring (82 m)", village: "Glyder Village (160 m)", crown: "The Treehouse (top, 239 m)" };
   const ui = {};
   Remote.start({
     key: "ng", title: "NightGlyders", doc: "nightglyders.html", boardId: "ng-remote", prefix: "ng", pin: "4593", mode: "prompt", promptId: "ng-host",
-    tag: "Host remote. Raise the tree, run Roost Rush, make the tree sing, drive the elevator - from anywhere.",
+    tag: "Host remote. Raise the tree, run the Root Guardian raid, make the tree sing, drive the elevator - from anywhere.",
     build(R) {
       let p = R.panel(R.left, "Live build", "the tree starts as a glowing lantern (the placer)");
       let g = R.grid(p);
       ui.buildB = R.btn(g, "LIVE BUILD", "raise the island + the tree", () => R.say(ui.built ? "unbuild" : "build"),
-        { cls: "big1", confirm: () => (ui.built ? "Fold the whole tree back into the lantern? Roost Rush is reset and everyone on the island drops." : "") });
+        { cls: "big1", confirm: () => (ui.built ? "Fold the whole tree back into the lantern? The raid is stopped and everyone on the island drops." : "") });
       ui.buildNote = R.note(p, "");
 
-      p = R.panel(R.left, "Roost Rush", "the cave game - take the elevator down to The Hollow");
+      p = R.panel(R.left, "The Root Guardian raid", "the cave boss fight - the arena opens on the cave floor (take the lift down to The Hollow)");
       ui.phase = h("span", { class: "chip" }); ui.big = h("span", { class: "big" }); ui.what = h("span", { class: "note", style: { margin: 0 } });
       p.append(h("div", { class: "statusline" }, ui.phase, ui.big, ui.what));
-      ui.crewBox = h("div", { class: "crews" }); p.append(ui.crewBox); ui.crewCells = {};
-      CREWS.forEach(([k, nm, c, side]) => {
-        const cnt = h("b", { text: "-" }), sub = h("div", { class: "n", text: side });
-        const box = h("div", { class: "crew", style: { borderLeftColor: c } }, h("div", { class: "nm", text: nm }), cnt, sub);
-        ui.crewBox.append(box); ui.crewCells[k] = { cnt, sub };
-      });
-      g = R.grid(p); g.style.marginTop = "10px";
-      R.btn(g, "OPEN CREWS", "optional - standing on a coloured lily pad opens crews by itself", () => R.say("play"), { cls: "b-sky big1", confirm: () => (["glyde", "find", "drop", "ready"].includes(ui.ph) ? "A game is running. Reset it and open crews again?" : "") });
-      ui.startB = R.btn(g, "START", "one press: opens crews if needed, counts everyone on the coloured pads, starts", () => R.say("start"), { cls: "b-go big1" });
-      R.btn(g, "END NOW", "stop and show the results", () => R.say("end"), { cls: "b-warn", confirm: "End Roost Rush now and show the results?" });
-      R.btn(g, "REMATCH", "same crews again, starts by itself", () => R.say("rematch"), { cls: "b-go" });
-      R.btn(g, "STOP / RESET", "no results, back to waiting", () => R.say("stop"), { cls: "b-stop", confirm: "Stop Roost Rush with no results?" });
-      ui.rounds = R.stepper(p, "Max rounds", () => R.say("rounds " + Math.max(1, (ui.maxR || 10) - 1)), () => R.say("rounds " + Math.min(30, (ui.maxR || 10) + 1)));
-      R.note(p, [{ b: "How it plays: " }, "OPEN CREWS, then players stand on the lily pads in their crew's quarter (red front-left, teal front-right, mustard back-left, cream back-right; front = toward the elevator). A coloured moth flies over each player. ",
-        "START: while the music plays everyone glydes about; when it stops, a few LIT mushroom roosts rise between the pads - get on one before the pads DROP. Anyone not on a lit roost falls into the lily lake (out) and climbs back up the rope ramp. ",
-        "Fewer roosts every round. The last crew with anyone standing wins (or the most standing after the max rounds)."]);
-      ui.result = R.note(p, "");
-
-      p = R.panel(R.left, "Music", "Roost Rush music round the arena");
+      ui.call = h("div", { class: "note", style: { fontSize: "15px", margin: "8px 0" } }); p.append(ui.call);
       g = R.grid(p);
-      ui.musicB = R.btn(g, "MUSIC: ON", "plays during the GLYDE part", () => R.say("music " + (ui.music ? "off" : "on")), { cls: "b-sky" });
-      R.btn(g, "QUIETER", "", () => R.say("music down"), { cls: "b-sky" });
-      R.btn(g, "LOUDER", "", () => R.say("music up"), { cls: "b-sky" });
+      ui.diffB = {};
+      [["easy", "EASY"], ["normal", "NORMAL"], ["hard", "HARD"], ["brutal", "BRUTAL"]].forEach(([k, lab]) => { ui.diffB[k] = R.btn(g, lab, "difficulty (set before START)", () => R.say("raid " + k), { cls: "b-sky" }); });
+      g = R.grid(p); g.style.marginTop = "8px";
+      ui.startB = R.btn(g, "OPEN THE ARENA", "the arena blooms out on the cave floor - 45 s for everyone to walk onto a platform", () => R.say("raid start"), { cls: "b-go big1" });
+      R.btn(g, "START NOW", "no wait: thorns arm in 10 s (anyone still on the floor gets a root lift)", () => R.say("raid now"), { cls: "b-go" });
+      R.btn(g, "GO (THORNS IN 10 s)", "end boarding early", () => R.say("raid go"), { cls: "b-go" });
+      R.btn(g, "+15 s BOARDING", "more time to board", () => R.say("raid more"), { cls: "b-sky" });
+      R.btn(g, "CLOSE THE ARENA", "after a win or a loss: 10 s warning, then it folds away", () => R.say("raid close"), { cls: "b-warn" });
+      R.btn(g, "STOP THE RAID", "end it now, nobody wins", () => R.say("raid stop"), { cls: "b-stop", confirm: "Stop the raid now (nobody wins)?" });
+      g = R.grid(p); g.style.marginTop = "8px";
+      [["slam", "FIST SLAM"], ["swipe", "SWIPE"], ["sweep", "SWEEP"], ["crowd", "CROWD SLAM"], ["rain", "THORN RAIN"], ["lance", "LANCE"]].forEach(([k, lab]) => R.btn(g, lab, "make it attack now", () => R.say("raid attack " + k), { cls: "b-warn" }));
+      R.btn(g, "WISPS", "spirit wisps hunt the players", () => R.say("raid wisps"), { cls: "b-warn" });
+      R.btn(g, "STORM", "every platform shatters in a wave", () => R.say("raid storm"), { cls: "b-warn" });
+      g = R.grid(p); g.style.marginTop = "8px";
+      R.btn(g, "LIGHT THE BEACON", "a gold step in front of its face frees everyone who lands on it", () => R.say("raid beacon"), { cls: "b-go" });
+      R.btn(g, "RESCUE EVERYONE", "free every tangled player + lift anyone stuck on the floor", () => R.say("raid revive"), { cls: "b-go" });
+      ui.pauseB = R.btn(g, "PAUSE ITS ATTACKS", "", () => R.say(ui.paused ? "raid resume" : "raid pause"), { cls: "b-sky" });
+      R.btn(g, "ITS LIFE -10%", "", () => R.say("raid hp-"), { cls: "b-sky" });
+      R.btn(g, "ITS LIFE +10%", "", () => R.say("raid hp+"), { cls: "b-sky" });
+      ui.rsfxB = R.btn(g, "RAID SOUNDS", "cracks, chimes, the victory sound", () => R.say("raid sound " + (ui.rsfx ? "off" : "on")), { cls: "b-sky" });
+      R.note(p, [{ b: "How it plays: " }, "OPEN THE ARENA, tell everyone to walk out onto a platform (they sit flat on the floor while boarding). When the thorns come the platforms rise and the fight starts. ",
+        "The floor is thorns: touch it and you are TANGLED in a root cage - friends free you by landing on its gold roof for 2 s, or anyone landing on the gold BEACON frees everyone. ",
+        "Hurt it by standing on the GOLD platforms (follow the gold arrows) until the lance fires, and by jumping on its glowing fist after a slam. Watch its fists, the thorn rain and the blight wave (climb high)."]);
+      ui.top = R.note(p, ""); ui.feed = R.note(p, "");
 
       p = R.panel(R.left, "The tree", "the glowing branches");
       g = R.grid(p);
@@ -550,14 +553,14 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       ui.soundB = R.btn(g, "SOUND", "every sound in the build, for everyone (on by default)", () => R.say(ui.sound ? "sound off" : "sound on"), { cls: "b-sky big1" });
       ui.sndB = {};
       [["branches", "BRANCH NOTES", "the ring when a branch lights up"], ["elevator", "ELEVATOR", "lift hum + arrival chime"], ["ambience", "AMBIENCE", "the forest night sound"],
-       ["fire", "FIREPLACES", "crackle in the treehouse"], ["game", "ROOST RUSH", "game music + ticks"], ["effects", "EFFECTS", "bells, sparkles, chimes"]].forEach(([k, lab, hint]) => {
+       ["fire", "FIREPLACES", "crackle in the treehouse"], ["game", "RAID", "the boss fight's sounds"], ["effects", "EFFECTS", "bells, sparkles, chimes"]].forEach(([k, lab, hint]) => {
         ui.sndB[k] = R.btn(g, lab, hint, () => R.say("sound " + k + " " + ((ui.mute || []).includes(k) ? "on" : "off")), { cls: "b-sky" }); });
       R.btn(g, "REFRESH", "re-send the whole scene to everyone", () => R.say("refresh"), { cls: "b-warn big1" });
       ui.padsB = R.btn(g, "SHOW COLLIDERS", "see the invisible floors in pink (to check them)", () => R.say("pads"), { cls: "b-sky" });
 
-      p = R.panel(R.right, "Where everyone is"); ui.where = R.stats(p, [["online", "Connected"], ["rooms", "Inside the trunk"], ["cave", "In the cave"], ["up", "Still in (Roost Rush)"]]);
-      p = R.panel(R.right, "Players"); ui.pp = p;
-      ui.pl = R.table(p, ["#", "Crew", "Status", "Safe rounds"], "Nobody in a crew yet.");
+      p = R.panel(R.right, "Where everyone is"); ui.where = R.stats(p, [["online", "Connected"], ["rooms", "Inside the trunk"], ["cave", "In the cave"], ["up", "Raiders still up"]]);
+      p = R.panel(R.right, "Raid scoreboard"); ui.pp = p;
+      ui.pl = R.table(p, ["#", "Lance damage", "Freed", "Status"], "Nobody in the raid yet.");
     },
     render(R) {
       const G = R.data.game; if (!G) return;
@@ -566,18 +569,18 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       setText(ui.buildB.sub, G.built ? "press to fold back into the lantern" : "press to raise the island + the tree");
       ui.buildB.classList.toggle("build-on", !!G.built); ui.buildB.classList.toggle("build-off", !G.built);
       setText(ui.buildNote, G.built ? "The tree is up." + (G.err ? "  (script note: " + G.err + ")" : "") : "Only the glowing lantern is in the world. Place it at the island's front edge, then press LIVE BUILD.");
-      const ph = PH[G.built ? G.ph : "unbuilt"] || [String(G.ph || "-").toUpperCase(), "idle"];
+      const RD = G.raid || { ph: "idle" }; ui.paused = !!RD.paused; ui.rsfx = RD.sfx !== false;
+      const RPH = { idle: ["ARENA CLOSED", "idle"], board: ["BOARDING", "lobby"], fight: ["FIGHT!", "play"], won: ["VICTORY", "over"], lost: ["THE ROOTS WIN", "over"], closing: ["FOLDING", "count"], folding: ["FOLDING", "count"], stopping: ["STOPPING", "count"] };
+      const ph = G.built ? RPH[RD.ph] || [String(RD.ph).toUpperCase(), "idle"] : ["NOT BUILT", "bad"];
       setText(ui.phase, ph[0]); ui.phase.className = "chip " + ph[1];
-      setText(ui.big, G.built && G.round ? G.round : ""); setText(ui.what, G.built && G.round ? "round of " + (G.maxRounds || "-") + "  -  " + (G.up || 0) + " still in" : "");
-      ui.rounds.set(G.maxRounds || "-");
-      CREWS.forEach(([k]) => {
-        const c = (G.crews || {})[k] || {}, cell = ui.crewCells[k];
-        if (G.ph === "lobby") { setText(cell.cnt, G.lobby ? G.lobby[k] || 0 : 0); setText(cell.sub, "standing in the quarter"); }
-        else { setText(cell.cnt, c.n ? c.up + " / " + c.n : "-"); setText(cell.sub, c.n ? "standing / played  -  " + (c.pts || 0) + " pts" : "not playing"); }
-      });
-      R.lit(ui.startB, G.ph === "lobby");
-      setText(ui.result, G.rank && G.ph === "results" ? "RESULT: " + G.rank.map((c, i) => (i + 1) + ". " + c.toUpperCase()).join("   ") : "");
-      setText(ui.musicB.lab, ui.music ? "MUSIC: ON" : "MUSIC: OFF"); R.lit(ui.musicB, ui.music);
+      setText(ui.big, RD.ph === "fight" ? (RD.hp || 0) + " / " + (RD.hpMax || 0) : RD.ph === "board" ? RD.board + " s" : "");
+      setText(ui.what, RD.ph === "fight" ? "its life  -  " + (RD.alive || 0) + " up, " + (RD.dead || 0) + " tangled, " + (RD.lances || 0) + " gold lances  -  " + (RD.t || 0) + " s" : RD.ph === "board" ? "to board  -  difficulty " + String(RD.diff || "").toUpperCase() : "difficulty " + String(RD.diff || "normal").toUpperCase());
+      setText(ui.call, RD.call ? RD.call.h + " - " + RD.call.m + (RD.call.left >= 0 ? " (" + RD.call.left + " s)" : "") : "");
+      Object.keys(ui.diffB).forEach((k) => R.lit(ui.diffB[k], RD.diff === k));
+      R.lit(ui.startB, !RD.ph || RD.ph === "idle"); setText(ui.pauseB.lab, ui.paused ? "RESUME ITS ATTACKS" : "PAUSE ITS ATTACKS"); R.lit(ui.pauseB, ui.paused);
+      setText(ui.rsfxB.lab, ui.rsfx ? "RAID SOUNDS: ON" : "RAID SOUNDS: OFF"); R.lit(ui.rsfxB, ui.rsfx);
+      setText(ui.top, RD.crowns && RD.crowns.length ? "CROWNS: " + RD.crowns.map((id, i) => ["1st", "2nd", "3rd"][i] + " #" + id).join("   ") : "");
+      setText(ui.feed, (RD.ev || []).slice(-5).reverse().map((e) => e.s + "s  " + e.h).join("\n"));
       setText(ui.litNow, G.built ? (G.lit || 0) + " branches lit right now" : "");
       setText(ui.liftNow, G.built ? "The pod is " + (G.liftBusy ? "busy, last at: " : "at: ") + (FLOOR[G.elevator] || G.elevator || "-") : "");
       setText(ui.liteB.lab, G.lite ? "LITE MODE: ON" : "LITE MODE: OFF"); R.lit(ui.liteB, !!G.lite);
@@ -585,12 +588,11 @@ details.cheat dl { margin: 8px 0 0; } details.cheat dt { color: var(--sky); font
       ui.zones = !!G.zones; setText(ui.zoneB.lab, G.zones ? "ZONES: ON (FASTER)" : "ZONES: OFF (SEE ALL)"); R.lit(ui.zoneB, !!G.zones);
       setText(ui.soundB.lab, G.sound !== false ? "SOUND: ON" : "SOUND: OFF"); R.lit(ui.soundB, G.sound !== false);
       Object.keys(ui.sndB).forEach((k) => { const on = !(G.mute || []).includes(k); R.lit(ui.sndB[k], on && G.sound !== false); });
-      const st = { online: G.online || 0, rooms: G.inRooms || 0, cave: G.inCave || 0, up: G.up || 0 };
+      const st = { online: G.online || 0, rooms: G.inRooms || 0, cave: G.inCave || 0, up: (G.raid && G.raid.alive) || 0 };
       for (const k in ui.where) setText(ui.where[k], st[k]);
-      const PA = R.data.players || [];
-      ui.pl.render(PA, (q) => q[0], () => { const r = { el: h("tr"), id: h("td", { class: "num" }), c: h("td"), s: h("td"), n: h("td", { class: "num" }) }; r.el.append(r.id, r.c, r.s, r.n); return r; },
-        (r, q) => { setText(r.id, "#" + q[0]); setText(r.c, (q[1] || "-").toUpperCase()); const cr = CREWS.find((x) => x[0] === q[1]); r.c.style.color = cr ? cr[2] : "";
-          setText(r.s, q[2] === "in" ? "STILL IN" : q[2] === "out" ? "OUT" : "picking"); setText(r.n, q[3] || 0); });
+      const PA = (G.raid && G.raid.top) || [];
+      ui.pl.render(PA, (q) => q[0], () => { const r = { el: h("tr"), id: h("td", { class: "num" }), d: h("td", { class: "num" }), f: h("td", { class: "num" }), s: h("td") }; r.el.append(r.id, r.d, r.f, r.s); return r; },
+        (r, q) => { setText(r.id, "#" + q[0]); setText(r.d, q[1]); setText(r.f, q[2]); setText(r.s, q[3] ? "TANGLED" : "UP"); });
     },
   });
 })();

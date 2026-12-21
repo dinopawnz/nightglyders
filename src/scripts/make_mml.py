@@ -16,6 +16,9 @@ def Rm_z(a, v):
     c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); return [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]]
 
 L_NAT = 1.904
+# v11i THE CAVE RAID (raid_ng.js): where its arena sits on the cave floor, and the Root Guardian's proportions (raid units; x1.9 = m)
+RAID_C = [0.0, -109.98, -130.0]
+RAID = {"c": RAID_C, "base_s": 11.0, "body_s": 15.5, "body_y": 7.0, "heart": [0, 17.5, 3.5], "hand": [11.5, 11.5, 4.0], "halo": [13.5, -3.5], "song": None}
 S, L, POD, H, CR = [], [], [], [], []
 INTERIOR_TAGS = {"cot", "hearth", "flora", "critter"}
 def zone_of(it):
@@ -26,7 +29,8 @@ def zone_of(it):
     return 0
 for it in C["items"]:
     tag, f = it.get("tag"), it["f"]
-    if tag == "fungus": continue          # v11h: the shelf fungi stuck on the trunk led nowhere -> gone (the Glowcap Trail replaces them)
+    if tag == "fungus": continue
+    if it.get("zone") == "c" and math.hypot(it["t"][0][0] - RAID_C[0], it["t"][0][2] - RAID_C[2]) < 112: continue    # v11i: the raid arena's floor is clear          # v11h: the shelf fungi stuck on the trunk led nowhere -> gone (the Glowcap Trail replaces them)
     if f == "great_hall" and it["t"][0][1] > 200: continue
     if f == "glow_flora" and abs(it["t"][0][0] + 23.63) < 0.3 and abs(it["t"][0][2] - 26.244) < 0.3: continue   # v11: makes room for the climb's first ledges          # v11: the crown's old Lodge -> the treehouse (the lift shaft runs there now)
     z = zone_of(it)
@@ -111,7 +115,7 @@ for _k, _loc in MR["gaps"].items():                                             
 MRIDE = {"route": MR["route"], "stops": MR["stops"], "landing": MR["landing"], "ry": _face([_lx, 0, _lz], [0.0, 0, 175.0]), "signs": _ms}     # (faces the lantern path)
 CL = json.load(open(ROOT + "meshy/v3/own_climb.json")); UPD = json.load(open(ROOT + "meshy/v3/own_sinkhole.json"))
 RIDE = json.load(open(ROOT + "meshy/moth_rides.json")) if os.path.exists(ROOT + "meshy/moth_rides.json") else []     # v9 rideable moths
-DATA = {"TRAIL": TRAIL, "MRIDE": MRIDE, "RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
+DATA = {"RAID": RAID, "TRAIL": TRAIL, "MRIDE": MRIDE, "RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
         "TH": {"sign": TH["sign"], "s": TH["sign_s"], "gp": TH["glyde_point"]}, "THP": TH.get("props", []), "THF": TH.get("fires", []), "THS": TH.get("signs", []),
         "CLIMB": {"moths": [[round(v, 2) for v in m] for m in CL["moths"]], "start": [round(v, 2) for v in CL["start"]]},
         "UPD": {"path": [[round(v, 2) for v in q] for q in UPD["moth"]], "hole": UPD["hole"]}, "BNC": {k_: BNC[k_] for k_ in ("levels", "cap_top", "H", "A", "B", "seed", "sign_bounce", "sign_secret")}, "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
@@ -142,12 +146,13 @@ assert 'visible: "false" }, attrs' not in core and 'n._f + "v"' in core
 assert "m-cube" not in core and "m-cylinder" not in core and world.count('"m-cube"') == 2 and "m-cylinder" not in world and "m-sphere" not in world
 assert 'visible: "false" }, attrs' in world and 'opacity: 0, collide: "false"' in world
 
+world = world.replace("/*RAID*/", open(ROOT + "scripts/raid_ng.js").read())
 HEAD = open(ROOT + "scripts/header2.txt").read()
 doc = HEAD + core + world + tail
 open(ROOT + "nightglyders2.html", "w").write(doc)
 extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
          "hearth", "bark_critter", "own_pod_shell", "own_pod_in", "own_pod_col", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col",
-         "own_sky_gold", "own_th_door", "own_th_door_col", "citadel_fx_fire", "own_bsh_base", "own_bsh_stem", "own_bsh_cap_v", "own_bsh_cap_t", "own_bseed", "own_trail", "own_trail_col", "own_moth_landing", "own_moth_landing_col", "glow_moth_teal"] + sorted(set(p_[0] for p_ in TH.get("props", [])))
-words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call crown climb glydept updraft rest lookout down balcony lift bounce secret found glowcap mothride rr1 rr2 rr3 rr4 rr5".split()] + ["wd_d%d" % d for d in range(10)]
+         "own_sky_gold", "own_th_door", "own_th_door_col", "citadel_fx_fire", "own_bsh_base", "own_bsh_stem", "own_bsh_cap_v", "own_bsh_cap_t", "own_bseed", "own_trail", "own_trail_col", "own_moth_landing", "own_moth_landing_col", "glow_moth_teal", "rg_body", "rg_fist", "rg_base", "icq_ring", "icq_blade"] + sorted(l.strip() for l in open("/home/claude/raid/names.txt") if l.strip().startswith("icr_")) + sorted(set(p_[0] for p_ in TH.get("props", [])))
+words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call crown climb glydept updraft rest lookout down balcony lift bounce secret found glowcap mothride guardian rr1 rr2 rr3 rr4 rr5".split()] + ["wd_d%d" % d for d in range(10)]
 json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))
 print("doc", len(doc) // 1024, "KB; files", len(set(F + extra + words)), "; statics", len(S), "limbs", len(L), "pods", len(POD))

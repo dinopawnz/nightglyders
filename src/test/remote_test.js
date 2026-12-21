@@ -1,0 +1,20 @@
+const { JSDOM } = require("jsdom"); const fs = require("fs");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const game = new JSDOM(fs.readFileSync("/home/claude/ng/nightglyders2.html", "utf8"), { runScripts: "dangerously" });
+  const gd = game.window.document, ev = (n, t, d) => n.dispatchEvent(new game.window.CustomEvent(t, { detail: d }));
+  const cmd = (t) => ev(gd.querySelector("m-prompt"), "prompt", { value: "4593 " + t, connectionId: 99 });
+  ev(game.window, "connected", { connectionId: 99 }); cmd("remote"); cmd("build"); cmd("raid start"); await sleep(500);
+  const G = JSON.parse(gd.getElementById("ng-remote").getAttribute("data-game"));
+  const html = fs.readFileSync("/home/claude/ng/nightglyders_remote.html", "utf8");
+  const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true });
+  const w = dom.window, errs = [];
+  w.console.error = (e) => errs.push(String(e && e.stack || e));
+  const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  w.eval(blocks[0]); let R = null; const st = w.Remote.start; w.Remote.start = (cfg) => (R = st(cfg)); w.eval(blocks[1]);
+  R.data.game = Object.assign({ built: true, online: 3 }, G); R.cfg.render(R);
+  const txt = w.document.body.textContent;
+  console.log(errs.length ? "FAIL errors: " + errs.join(" | ").slice(0, 600) : "PASS remote renders with no errors");
+  console.log(/BOARDING/.test(txt) && /OPEN THE ARENA/.test(txt) && /FIST SLAM/.test(txt) ? "PASS raid panel shows BOARDING + controls" : "FAIL raid panel text: " + txt.slice(0, 300));
+  process.exit();
+})();

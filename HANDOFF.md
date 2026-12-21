@@ -969,3 +969,13 @@ user tests the BRANCH through nightglyders_v11test.html.
   - `zones on|off` command + ZONES button on the remote.
 - **Tests:** sim 25/25 bots pass (new: real-top routes, trail legs, pods, moth ride). Page test 65 PASS.
 - **NEXT:** the cave raid (Corrupted Root Guardian), see section 14.
+
+## 16. v11i (pushed 2026-12-20 night, owner approved) - THE ROOT GUARDIAN raid in the cave (Roost Rush removed)
+- **Raid:** the Ice Castle raid ported and reskinned. `src/scripts/raid_src.js` is the castle raid source; `raid_port.py` turns it into `raid_ng.js`, which `make_mml.py` injects at `/*RAID*/` in `world2.js`.
+  - Arena centre `RAID_C = [0, -109.98, -130]` (cave floor), ~200 m across; nearest cave wall ~14 m past its edge, ~97 m headroom. Zone-c props within 112 m are dropped.
+  - Nothing is there until the host presses OPEN THE ARENA on the remote (`raid` command). Wall pads are made at fightStart so players can walk in while it boards. CLOSE folds it away.
+  - No song (`MUS.on false`) until the owner gives one. Sounds use `df_*.mp3` (repo root); remote switch RAID.
+- **Boss models (Meshy, owner's account):** `own_rootguardian.py` -> `rg_body`, `rg_fist`, `rg_base` (the figure Meshy put on top of the mound is cut off). `own_rgglow.py` adds an emissive picture so veins/crystals glow in the dark cave.
+- **Arena skin:** `own_raidtex.py` swaps the snowflake mandala for a root sigil and the snowflake tiles for leaf runes. `own_cavebright.py` brightens the cave.
+- **Remote:** Roost Rush + Music panels replaced by the Root Guardian raid panel and a raid scoreboard.
+- **Tests:** sim 24/24 bots (cave bot walks lift pod -> arena middle), page test 69 PASS, `src/test/remote_test.js` PASS.

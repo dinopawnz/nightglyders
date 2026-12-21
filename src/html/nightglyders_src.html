@@ -139,7 +139,7 @@
   // v11f sound switches (owner: "keep sound on automatically and have the option to turn it off in the remote and also ... turn off
   // individual sounds like branches or elevators"): ON by default; the remote turns everything off/on ("sound off|on") or one kind
   // ("sound branches off" ...). Muted loops stay in place at volume 0 so they come straight back.
-  const SND_CATS = { branches: /^ng_note/, elevator: /^ng_lift/, ambience: /^ng_ambience/, fire: /^fire_/, game: /^ng_(rr_music|tick|safe|drop|win)/ };
+  const SND_CATS = { branches: /^ng_note/, elevator: /^ng_lift/, ambience: /^ng_ambience/, fire: /^fire_/, game: /^(ng_(rr_music|tick|safe|drop|win)|df_)/ };
   const sndCat = (f) => { for (const k in SND_CATS) if (SND_CATS[k].test(f)) return k; return "effects"; };
   let SOUND = true; const MUTE = new Set(), LOOPS = new Set();
   const audible = (f) => SOUND && !MUTE.has(sndCat(f));

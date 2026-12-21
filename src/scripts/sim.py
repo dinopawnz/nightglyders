@@ -125,14 +125,7 @@ for (lv,) in D["POD"]:
     add_both("own_pod_shell", "own_pod_col", chain(lv), "pod_house"); VIS.add("own_pod_in", chain(lv), "pod_house")
 for x, y, z, s, zn in D["H"]: add_both("hearth", "hearth_col", S3M(x, y, z, s), "hearth")
 for x, y, z, ry, s, zn in D["C"]: add_both("bark_critter", "bark_critter_col", lvl_mat([x, y, z, 0, ry, 0, s, s, s]), "bark_critter")
-# the arena (floor up), lit roosts down
-PADY = A["cf"] - A["pad_top"] * A["pad_s"]
-SIDE = {"red": (-1, 1), "teal": (1, 1), "mustard": (-1, -1), "cream": (1, -1)}
-for x, z, a in A["petals"]:      # (v9: crew pads on the diagonals, each pad at its own height so overlaps don't flicker)
-    dx, dz = x - A["c"][0], z - A["c"][1]; mid = math.hypot(dx, dz) < 3; axis = not mid and (abs(dx) < 3 or abs(dz) < 3)
-    crew = None if mid or axis else [c for c, (sx, sz) in SIDE.items() if np.sign(dx) == sx and np.sign(dz) == sz][0]
-    y0 = PADY + (0.12 if mid else 0.06 if crew else 0)
-    add_both("own_pad_" + crew if crew else "own_pad", "own_pad_col", lvl_mat([x, y0, z, 0, a, 0, A["pad_s"], A["pad_s"], A["pad_s"]]), "arena_pad")
+# (v11i: Roost Rush and its lily pads are gone - the cave hosts the raid, whose arena only exists while it runs)
 # landing shields are in place (pod away), the lid is CLOSED (pod away from the Root Hall) unless a test moves the pod there
 SHIELD = {}
 for k, (name, y, az, gate, call, zn) in enumerate(E["stops"]):
@@ -538,11 +531,13 @@ def bots():
         for wp in ([-30, cf, -20], [-34, cf, 10], [-20, cf, 32], [0, cf, 36], [0, cf, 20], [0, cf, 8]):
             if not b.walk_to(wp, tol=2.0): break
     res.append(report_bot(b))
-    # g) the cave: out of the pod's door -> across the lily lake -> up the rope ramp -> onto the Roost Rush lily pads
-    b = Bot("cave: pod -> lily lake -> rope ramp -> Roost Rush pads", [0, st[0][1] + 1.5, 0], [COL, pod[0]])
+    # g) v11i the cave: out of the lift pod, across the cave floor to the middle of the raid arena (the Root Guardian's mound)
+    RC = D["RAID"]["c"]
+    b = Bot("cave: lift pod -> across the cave floor -> the raid arena's middle", [0, st[0][1] + 1.5, 0], [COL, pod[0]])
     if b.settle():
-        for wp in ([0, st[0][1], 9], [30, st[0][1], -5], [70, st[0][1], -20], [44, -97.5, 8.6], [17.7, A["cf"], 37.3], [A["c"][0], A["cf"], A["c"][1]]):
+        for wp in ([0, st[0][1], 9], [30, st[0][1], -5], [40, RC[1], -40], [10, RC[1], RC[2] + 50], [RC[0], RC[1], RC[2] + 20]):
             if not b.walk_to(np.array(wp, float), tol=2.0): break
+        if b.ok and abs(b.p[1] - RC[1]) > 1.0: b.ok = False; b.log.append("arena floor at %.1f, stood at %.1f" % (RC[1], b.p[1]))
     res.append(report_bot(b))
     # g) STAND ON EVERY BRANCH: drop a bot onto each branch all along its length, it must land on the branch top (not
     #    fall through or land inside it), then walk along the branch's middle line from the trunk end to near the tip
@@ -590,21 +585,6 @@ def bots():
     print(("  PASS " if not bad else "  FAIL ") + "stand on every branch + walk each one trunk -> tip: %d / %d branches (%d branches run into leaves you can stand on)" % (nb - len(bad), nb, len(notes)))
     for x in bad[:14]: print("        " + x)
     res.append(not bad)
-    # h) ROOST RUSH: perches risen to the top, jump from a pad onto each perch and stand there
-    PERCH_HI = A["cf"] + 1.2 - A["perch_top"] * A["perch_s"]
-    PS = Scene(one=True)
-    for i, (x, z) in enumerate(A["perches"]): PS.add("own_perch_col", lvl_mat([x, PERCH_HI, z, 0, i * 47, 0, A["perch_s"], A["perch_s"], A["perch_s"]]), "perch")
-    PS.build(); okp = 0
-    for i, (x, z) in enumerate(A["perches"]):
-        tgt = np.array([x, A["cf"] + 1.2, z]); dvec = tgt - np.array([A["c"][0], A["cf"], A["c"][1]]); dvec[1] = 0; dvec /= np.linalg.norm(dvec)
-        b = Bot("perch %d" % i, tgt - dvec * 3.5 + [0, 1.5, 0], [COL, PS])
-        if b.settle() and b.jump_to(tgt) and str(getattr(b, "on", "")) != "" :
-            g = ground([COL, PS], b.p, 0.5, 3)
-            if g is not None and len(g) > 4 and g[4] == "perch": okp += 1
-            else: b.log.append("not standing on the perch")
-        if b.log: print("        perch %d: %s" % (i, " | ".join(b.log[-2:])))
-    print(("  PASS " if okp == len(A["perches"]) else "  FAIL ") + "Roost Rush: jump onto every risen perch and stand: %d / %d" % (okp, len(A["perches"])))
-    res.append(okp == len(A["perches"]))
     print("  bots passed: %d / %d" % (sum(res), len(res)))
     return res
 
