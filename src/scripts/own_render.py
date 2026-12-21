@@ -28,6 +28,12 @@ for _n, _y, _az, _g, _c, _z in _D["E"]["stops"]:
     items.append(dict(f="own_pad_lit", t=[[_x, _y - 0.094, _zz, 0, 90 - _az, 0, 1, 0.2, 1]]))
     items.append(dict(f="wd_call", t=[[_x, _y + 2.5, _zz, 0, 90 - _az, 0, 0.36, 0.36, 0.36]]))
 items += [dict(f=n, t=[[0, 0, 0, 0, 0, 0, 1, 1, 1]]) for n in C.get("ramps", []) + ["own_trunk_back"]]      # v9 world-space pieces
+if os.environ.get("NEWPODS", "1") == "1":                    # v11h: the pod houses as the page places them (bigger, enterable)
+    items = [it for it in items if it["f"] != "pod_house" and it.get("tag") != "fungus"]
+    for (_lv,) in _D["POD"]:
+        items += [dict(f="own_pod_shell", t=[_lv]), dict(f="own_pod_in", t=[_lv])]
+    for _fi, _z, _lv, _ci in _D["S"]:
+        if _D["F"][_fi] in ("own_trail", "own_moth_landing", "own_gatefacade"): items.append(dict(f=_D["F"][_fi], t=[_lv]))
 if os.path.exists("/home/claude/ng/meshy/moth_rides.json"):                                                      # v9 riding moths (at their start)
     for R_, y_, per_, st_ in json.load(open("/home/claude/ng/meshy/moth_rides.json")):
         ph = math.radians(st_); items.append(dict(f="glow_moth", t=[[-R_ * math.cos(ph), y_ + 0.2, R_ * math.sin(ph), 0, st_, 0, 5.5, 5.5, 5.5]]))

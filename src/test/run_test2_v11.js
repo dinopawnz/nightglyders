@@ -86,6 +86,17 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   console.log("  zone groups visible-to:", Array.from(doc.querySelectorAll("m-group[visible-to]")).map((z) => z.getAttribute("visible-to")).join(" | "));
   // ---- v11: the treehouse, the climb, the updraft
   check(["own_treehouse", "own_crown", "own_climb", "own_sinkhole", "own_sky_gold", "wd_title"].every((n) => all("m-model").some((m) => srcIs(m, n))), "treehouse, crown floor, climb, sinkhole, golden sky and sign are in the world");
+  // v11h: the Glowcap Trail, enterable pod houses, the Moth Ride, the front door roots, zones off by default
+  { const n = (f) => all("m-model").filter((m) => srcIs(m, f)).length;
+    check(n("own_trail") === 1 && n("own_trail_col") === 1 && n("wd_glowcap") === 2, "Glowcap Trail: one merged model + one solid + 2 signs (" + n("own_trail") + "/" + n("own_trail_col") + "/" + n("wd_glowcap") + ")");
+    check(n("own_pod_shell") === 18 && n("own_pod_in") === 18 && n("own_pod_col") === 18 && n("pod_house") === 0, "18 enterable pod houses (shell + room + solid), no old pods");
+    check(n("own_moth_landing") === 1 && n("glow_moth_teal") >= 1 && n("wd_mothride") === 3, "Moth Ride: landing mushroom, the moth, 3 signs");
+    check(n("own_gatefacade") === 1 && n("own_gatefacade_col") === 1, "front door: root facade + solid");
+    check(n("shelf_fungus") === 8, "the trunk's shelf fungi are gone (only the 8 in the cave): " + n("shelf_fungus"));
+    const zr = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
+    cmd("zones on"); await sleep(400); const zon = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
+    cmd("zones off"); await sleep(400); const zoff = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
+    check(zon > zoff && zoff === zr, "zones: off by default, the remote's switch turns them on and off (" + zr + " -> " + zon + " -> " + zoff + ")"); }
   // v11e: BOUNCE MUSHROOMS on the Hearth + Village decks
   { const B = JSON.parse(html.match(/"BNC":\s*(\{.*?"sign_secret":\s*\[[^\]]*\]\})/)[1]);
     const n = (f) => all("m-model").filter((m) => srcIs(m, f)).length;

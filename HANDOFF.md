@@ -948,3 +948,24 @@ user tests the BRANCH through nightglyders_v11test.html.
    STAGE, not a zone); might be the lit-model download (fixed by preload) or Otherside culling.
 7. **Front entrance** (item 22): arch vs rectangular hole at the Root Hall gate.
 8. Ask him to test v11g; later merge the branch to main ONLY with his OK.
+
+## 15. v11h (pushed 2026-12-20 evening, owner approved)
+- **Deck openings:** the arriving glide branches (#1 into the Hearth deck, #4 into the Village deck) used to run under the decks.
+  - `own_deckholes.py` computes the outline: a corridor over the branch's real top line + where the branch pokes through the planks. Output: `deck_holes.json`.
+  - `own_deck.py` cuts it out (`own_cut.py`) and adds a carved collar, a cyan inlay and gold lamps.
+  - ALWAYS run `own_solid.py` for both decks after `own_deck.py`: it overwrites `_col` with an open sheet.
+  - `path_dn` in `city.json` is a stale guide inside the branch. The real walking line is the proxies crest; see sim "route k by the branch's real top".
+- **Glowcap Trail:** 80 floating caps right round the tree at Village level (route-3 branch #6 -> bough #24 -> glide caps -> #22 -> #23 -> Village deck end, through a gap in the end rail).
+  - Plan: `own_trails.py` (bot-checked). Models: `own_trails_build.py` -> one merged `own_trail` + `own_trail_col`.
+  - The 22 trunk shelf fungi (tag "fungus") are dropped in `make_mml`.
+- **Pod houses:** `own_podhouse.py`.
+  - The Meshy pod gets a doorway cut (`own_pod_shell`; textures shrunk by `own_podshell_tex.py`), a room `own_pod_in` (nest bed, lantern, vines, rug) and solid `own_pod_col`.
+  - Scale 10. The door direction comes from `own_pod_orient.py` (a clear glide line in from a branch) -> `own_pod_ry.json`.
+  - Pods no longer sway.
+- **Moth Ride:** `own_mothride.py` plans the route (island landing mushroom -> Hearth -> Village, clear of everything) and builds `own_moth_landing`.
+  - The moth is `D.MRIDE` in `world2.js`. The deck rails have gaps at the stops.
+- **Front door:** `own_gatefacade.py` adds a bark facade filling the square hole + a gothic root arch, lanterns and moss.
+- **Zones:** trunk/cave zones are OFF by default, because the probe misplaced the owner and he saw empty rooms.
+  - `zones on|off` command + ZONES button on the remote.
+- **Tests:** sim 25/25 bots pass (new: real-top routes, trail legs, pods, moth ride). Page test 65 PASS.
+- **NEXT:** the cave raid (Corrupted Root Guardian), see section 14.

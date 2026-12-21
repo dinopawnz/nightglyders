@@ -122,7 +122,7 @@ for ci in D.get("CO", []): COL.add(F[ci], np.eye(4), "trunk_col")
 for n_l, (fi, li, lv, ci, k, mid) in enumerate(D["L"]):
     add_both(F[fi], F[ci], chain(lv), F[fi] + ("#%d" % n_l if F[fi].startswith("limb_long") else ""))
 for (lv,) in D["POD"]:
-    add_both("pod_house", "pod_house_col", chain(lv), "pod_house")
+    add_both("own_pod_shell", "own_pod_col", chain(lv), "pod_house"); VIS.add("own_pod_in", chain(lv), "pod_house")
 for x, y, z, s, zn in D["H"]: add_both("hearth", "hearth_col", S3M(x, y, z, s), "hearth")
 for x, y, z, ry, s, zn in D["C"]: add_both("bark_critter", "bark_critter_col", lvl_mat([x, y, z, 0, ry, 0, s, s, s]), "bark_critter")
 # the arena (floor up), lit roosts down
@@ -150,7 +150,7 @@ def closed_ok(name):
         for x_, y_ in ((a_, b_), (b_, c_), (c_, a_)): D_[(x_, y_)] = D_.get((x_, y_), 0) + 1
     return sum(1 for (x_, y_) in D_ if (y_, x_) not in D_)
 COLFILES = sorted(set([F[ci] for fi, z, lv, ci in D["S"] if ci >= 0] + [F[ci] for ci in D.get("CO", [])] + [F[l[3]] for l in D["L"]] +
-                      ["pod_house_col", "hearth_col", "bark_critter_col", "own_pad_col", "own_perch_col"]))
+                      ["own_pod_col", "hearth_col", "bark_critter_col", "own_pad_col", "own_perch_col"]))
 # the Meshy bark's own solids are a SECOND layer (their source is too messy to close fully); the closed dark-bark lining just behind
 # them (own_trunk_back_col) is what stops you - so they are reported, not failed
 BACKED = {"trunk_base_e_col", "trunk_mid_e_col", "crown_fork_e_col"}
@@ -357,6 +357,118 @@ def bots():
     def bark(az, y):
         i = int(np.argmin(np.abs(PY - y))); j = int(round((az % 360 - 1.875) / 3.75)) % 96
         return float(PO[max(0, i - 1):i + 2, [(j + d) % 96 for d in (-1, 0, 1)]].max())
+    def real_top(res):
+        # e2) v11h: ARRIVE BY THE BRANCH'S REAL TOP: the walking line above is an old guide that runs inside the branch; here the bot
+        #     walks the branch's actual top (from the proxies) from out past the deck's rim all the way in, and must come out on the deck
+        LRr = np.array(json.load(open(ROOT + "meshy/v3/proxies.json"))["limb"])
+        for r in R:
+            k = r["k"]; nxt = Dk[k + 1]; best = None
+            for n_l, (fi, li, lv, ci, kk, mid) in enumerate(D["L"]):
+                if not F[fi].startswith("limb_long"): continue
+                M = chain(lv); rows = LRr[LRr[:, 0] < -0.21] if F[fi] == "limb_long_c" else LRr
+                pts = np.array([(M @ np.array([x, cy + h, cz, 1.0]))[:3] for x, cy, cz, h, w in rows])
+                az_m = math.degrees(math.atan2(mid[2], mid[0]))
+                if abs((az_m - r["az_dn"] + 180) % 360 - 180) < 12 and abs(pts[:, 1].max() - nxt) < 10: best = (n_l, pts)
+            if best is None: print("  FAIL route %d: no arriving branch found" % (k + 1)); res.append(False); continue
+            n_l, pts = best; rr = np.hypot(pts[:, 0], pts[:, 2]); order = np.argsort(-rr); pts = pts[order]; rr = rr[order]
+            pts = pts[(rr < 130) & (pts[:, 1] < nxt + 0.4)]
+            b = Bot("route %d by the branch's real top: up limb #%d, out onto the %s" % (k + 1, n_l, "crown" if k + 1 == len(Dk) - 1 else "deck %d" % (k + 1)), pts[0] + [0, 2.0, 0], [COL])
+            if b.settle():
+                b.strict = True
+                for q in pts[1::2]:
+                    if not b.walk_to(q, tol=1.0): break
+                b.strict = False
+                if b.ok:
+                    last = k + 1 == len(Dk) - 1
+                    for rr2 in ((CITY["crown_gate"][2] - 3, 40) if last else (bark(r["az_dn"], nxt) + 3,)):
+                        if not b.walk_to(polar(r["az_dn"] + (0 if last else 6), rr2, nxt), tol=2.0): break
+                    if b.ok and abs(b.p[1] - nxt) > 1.0: b.ok = False; b.log.append("ended at y %.1f on %s, floor is %.1f" % (b.p[1], b.on, nxt))
+            res.append(report_bot(b))
+
+    def trail(res):
+        # v11h THE GLOWCAP TRAIL: from the route-3 branch, hop cap to cap right round the tree and back onto the Village deck
+        TJ = json.load(open(ROOT + "meshy/v3/own_trails.json"))
+        for li_, L in enumerate(TJ["trails"]):
+            P = np.array(L["P"]); Q = np.array(L["Q"])
+            b = Bot("Glowcap Trail leg %d (%s, %d caps): %s -> %s" % (li_ + 1, L["kind"], len(L["caps"]), np.round(P, 0), np.round(Q, 0)), P + [0, 1.5, 0], [COL])
+            if b.settle():
+                for i, c in enumerate(L["caps"]):
+                    if not b.jump_to(np.array([c[0], c[4], c[2]]), land_r=c[3] * 0.6): break
+                    if abs(b.p[1] - c[4]) > 0.4: b.ok = False; b.log.append("cap %d: landed at y %.1f, cap top %.1f (on %s)" % (i, b.p[1], c[4], b.on if hasattr(b, "on") else "?")); break
+                    g = ground([COL], b.p, 0.6, 2)
+                    if g is None or g[4] != "own_trail": b.ok = False; b.log.append("cap %d: nothing solid under you (%s)" % (i, None if g is None else g[4])); break
+                if b.ok and b.jump_to(Q, land_r=1.2):
+                    g = ground([COL], b.p, 0.6, 2)
+                    if g is None or abs(g[0][1] - Q[1]) > 1.0: b.ok = False; b.log.append("the end: not on the branch / deck (%s)" % (None if g is None else g[4]))
+        
+            res.append(report_bot(b))
+    def pods(res):
+        # v11h POD HOUSES: land on the porch, walk in through the doorway to the nest bed; and a clear glide line to the porch
+        # from a branch above it (no gliding in the bot, so: the straight line down at 1 in 2.5 or steeper hits nothing)
+        PJ = json.load(open(ROOT + "meshy/v3/own_pod.json")); s_ = PJ["scale"]; nin = 0; nglide = 0; bad = []
+        LRp = np.array(json.load(open(ROOT + "meshy/v3/proxies.json"))["limb"]); crests = []
+        for n_l, (fi, li, lv, ci, kk, mid) in enumerate(D["L"]):
+            if not F[fi].startswith("limb_long"): continue
+            M = chain(lv); rows = LRp[LRp[:, 0] < -0.21] if F[fi] == "limb_long_c" else LRp
+            crests.append(np.array([(M @ np.array([x, cy + h, cz, 1.0]))[:3] for x, cy, cz, h, w in rows]))
+        CR_ = np.concatenate(crests)
+        for k, (lv,) in enumerate(D["POD"]):
+            M = chain(lv)
+            porch = (M @ np.array([0, PJ["floor"] + 0.002, PJ["porch_z"], 1.0]))[:3]
+            bed = (M @ np.array([0, PJ["floor"] + 0.002, PJ["bed_z"] + 0.12, 1.0]))[:3]
+            mid_ = (M @ np.array([0, PJ["floor"] + 0.002, 0.0, 1.0]))[:3]
+            b = Bot("pod %d" % k, porch + [0, 1.2, 0], [COL])
+            if b.settle() and abs(b.p[1] - porch[1]) < 0.6 and b.walk_to(mid_, tol=0.8) and b.walk_to(bed, tol=1.0) and abs(b.p[1] - porch[1]) < 1.0: nin += 1
+            else: bad.append("pod %d at %s: %s" % (k, np.round(porch, 1), " | ".join(b.log[-2:]) or "porch at y %.1f, stood at %.1f" % (porch[1], b.p[1])))
+            # a glide in: from some branch top point that is higher, in front of the door, nothing in the way
+            door_dir = (M[:3, :3] @ np.array([0, 0, 1.0])); door_dir[1] = 0; door_dir /= np.linalg.norm(door_dir)
+            ok = False
+            for ci_ in np.where((CR_[:, 1] > porch[1] + 4) & (CR_[:, 1] < porch[1] + 40))[0]:
+                q = CR_[ci_]; tg = CR_[min(ci_ + 1, len(CR_) - 1)] - CR_[max(ci_ - 1, 0)]; tg[1] = 0
+                if np.linalg.norm(tg) < 1e-6 or np.linalg.norm(tg) > 20: continue
+                side = np.cross([0, 1.0, 0], tg / np.linalg.norm(tg))
+                for sg_ in (1, -1):                     # run off the branch's side, then glide to the porch
+                    s0 = q + [0, 1.2, 0]; s1 = q + side * sg_ * 7.0 + [0, -0.8, 0]
+                    if first_hit([COL], s0, (s1 - s0) / np.linalg.norm(s1 - s0), np.linalg.norm(s1 - s0)) is not None: continue
+                    d = (porch + [0, 1.2, 0]) - s1; hd = math.hypot(d[0], d[2]); dy = -d[1]
+                    if hd < 4 or dy / hd < 1 / 3.5: continue                         # (at least 1 down per 3.5 across)
+                    if (-d[[0, 2]] / hd) @ door_dir[[0, 2]] < 0.4: continue          # comes in through the front
+                    L_ = np.linalg.norm(d)
+                    if first_hit([COL], s1, d / L_, L_ - 0.3) is None: ok = True; break
+                if ok: break
+            nglide += ok
+            if not ok: bad.append("pod %d: no clear glide line in from a branch above" % k)
+        print(("  PASS " if not bad else "  FAIL ") + "pod houses: %d / %d walk in from the porch to the bed, %d / %d have a glide line in" % (nin, len(D["POD"]), nglide, len(D["POD"])))
+        for x in bad[:10]: print("        " + x)
+        res.append(not bad)
+    def mothride(res):
+        # v11h THE MOTH RIDE: hop up the landing mushroom's caps to its top, step onto the moth (waiting there); at the Hearth and
+        # Village stops step off its back through the rail gap onto the deck
+        MJ = json.load(open(ROOT + "meshy/v3/own_mothride.json")); rt = [np.array(p) for p in MJ["route"]]
+        MS = Scene(one=True)
+        for si in MJ["stops"]:
+            M = np.eye(4); M[:3, 3] = rt[si] + [0, 0.55, 0]; MS.add_box(M, 6.2, 0.7, 6.2, "moth")
+        MS.build()
+        lx, ly, lz, top = MJ["landing"]; c = np.array([lx, ly, lz]); out = c / np.linalg.norm(c * [1, 0, 1]); out[1] = 0
+        ry_ = math.atan2(out[0], out[2])
+        b = Bot("Moth Ride: up the landing mushroom's caps -> onto the moth -> off at the Hearth -> (on again) off at the Village", c + [7.6 * math.sin(ry_ + math.radians(62)), 2, 7.6 * math.cos(ry_ + math.radians(62))], [COL, MS])
+        if b.settle():
+            for k in range(6):                     # the step caps (own_mothride.py: 140 + 42 k deg from the model's +z, r 3.15, 0.75 + 0.78 k up)
+                a = ry_ + math.radians(62 + k * 38); q = c + [4.95 * math.sin(a), 0.75 + k * 0.78, 4.95 * math.cos(a)]
+                p0_ = b.p.copy()
+                if not b.jump_to(q, land_r=0.6): b.log.append("step %d from %s to %s" % (k, np.round(p0_, 1), np.round(q, 1))); break
+            if b.ok and b.jump_to(c + [0, top - ly, 0], land_r=2.6) and abs(b.p[1] - top) < 0.5:
+                if b.walk_to(rt[MJ["stops"][0]] + [0, 0.9, 0], tol=1.0) and str(b.on) == "moth":
+                    for si in MJ["stops"][1:]:
+                        b.p = rt[si] + [0, 0.92, 0]; b.on = "moth"
+                        dk = rt[si] * [1, 0, 1]; dk = dk / np.linalg.norm(dk) * 98 + [0, rt[si][1] + 0.9, 0]
+                        if not b.walk_to(dk, tol=1.5): break
+                        g = ground([COL], b.p, 0.6, 2)
+                        if g is None or not str(g[4]).startswith("own_deck"): b.ok = False; b.log.append("not on a deck after the stop (%s)" % (None if g is None else g[4])); break
+                elif b.ok: b.ok = False; b.log.append("could not step onto the moth (on %s)" % b.on)
+            elif b.ok: b.ok = False; b.log.append("not on the landing top (y %.1f, top %.1f)" % (b.p[1], top))
+        res.append(report_bot(b))
+    if os.environ.get("E2ONLY"): real_top(res); trail(res); pods(res); mothride(res); return res
     # a) arrive at the island edge, walk the lantern path, through the front gate, into the Root Hall, to the elevator (lid closed)
     b = Bot("island edge -> lantern path -> front gate -> Root Hall -> elevator", [0, 2, 318], [COL, LID])
     if b.settle():
@@ -415,6 +527,10 @@ def bots():
                         for rr in (45, 35, 25):
                             if not b.walk_to(polar(r["az_dn"], rr, Dk[k + 1]), tol=2.0): break
         res.append(report_bot(b))
+    real_top(res)
+    trail(res)
+    pods(res)
+    mothride(res)
     # f) the crown: round the bowl, into the Glyder Lodge
     cf = CITY["crown_floor"]
     b = Bot("crown bowl -> round the Glyder Lodge -> inside", [0, cf + 5, -32], [COL])

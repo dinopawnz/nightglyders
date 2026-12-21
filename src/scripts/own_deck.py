@@ -9,6 +9,9 @@ import numpy as np
 sys.path.insert(0, "/home/claude/ng/scripts")
 from own_lib import *
 from own_common import *
+import os
+from shapely.geometry import Polygon, Point, LineString
+from own_cut import cut_geo, cut_arrays
 
 A_LO, A_HI = -103.65, 93.66          # the old deck's span round the trunk (relative to the doorway), kept as is
 R1 = 109.6                           # outer edge (outside of the rim beam), as before
@@ -26,6 +29,9 @@ def deck(k):
     R = C["route"]
     # the glide branches meet this deck here (local angles): arriving branch and leaving branch
     gaps = [angdiff(R[k - 1]["az_dn"], A), angdiff(R[k]["az_up"], A)]
+    if os.path.exists(V3 + "own_mothride.json"):                     # v11h: an opening in the rail where the Moth Ride stops
+        g_ = json.load(open(V3 + "own_mothride.json"))["gaps"].get(str(k))
+        if g_ is not None: gaps.append(g_)
     door_in = wall(A, Y0 + 3)                                             # our hollow wall at the doorway
     TH_D = math.degrees(math.asin(DOOR_HW / door_in))
     def r_edge(th):
@@ -121,10 +127,17 @@ def deck(k):
         run.append(unit(a) * rail_r)
     if run: fence.append(run)
     # end rails: posts along the two radial end beams from the bark out to the corner
+    # v11h: the Glowcap Trail comes home over the Village deck's end rail -> an opening in that rail (own_trails.json deck_gap)
+    TG = json.load(open(V3 + "own_trails.json")).get("deck_gap") if os.path.exists(V3 + "own_trails.json") else None
     for a, sgn in ((A_LO, 1), (A_HI, -1)):
         r0 = r_edge(a) + 1.0; L_ = (R1 - RIM_W / 2) - r0; n = max(2, int(round(L_ / POST_STEP)))
-        pts = [on_line(a, sgn * RIM_W / 2, r0 + L_ * q / n) for q in range(n + 1)]
-        fence.append(pts[::-1] if sgn > 0 else pts)
+        rs = [r0 + L_ * q / n for q in range(n + 1)]
+        if TG and TG["deck"] == k and sgn > 0:
+            g0, g1 = TG["r"]; runs_ = [[r_ for r_ in rs if r_ < g0] + [g0], [g1] + [r_ for r_ in rs if r_ > g1]]
+        else: runs_ = [rs]
+        for rr_ in runs_:
+            pts = [on_line(a, sgn * RIM_W / 2, r_) for r_ in rr_]
+            fence.append(pts[::-1] if sgn > 0 else pts)
     lamp_i = 0
     for run in fence:
         run = np.array(run)
@@ -188,10 +201,46 @@ def deck(k):
         P = sweep(vis, "wood", path, rounded_rect(0.7, 0.7, 0.2, seg=1), tile=(TILE, 2.0))
         # (a strut is decoration under the floor; its solid copy is a coarse tube so gliders bump into it)
         cg = Geo(); sweep(cg, "x", path[::2], circle(0.35, 5)); col.add_geo(cg)
+    # ------------------------------------------------ v11h: the opening where the arriving glide branch comes up through the deck
+    holes = json.load(open(V3 + "deck_holes.json")).get(str(k), []) if os.path.exists(V3 + "deck_holes.json") else []
+    for H in holes:
+        ring = np.array(H["ring"], float); hp = Polygon(ring)
+        cut_geo(vis, hp); cut_geo(sol, hp)
+        Vc, Fc = col.arrays(); Vc, Fc, _ = cut_arrays(Vc, Fc, [], hp); col.V, col.F, col.n = [Vc], [Fc], len(Vc)
+        # the collar: a carved lip round the opening (overhangs it a little, covers the cut planks + joists), cyan inlay inside
+        L = LineString(np.vstack([ring, ring[:1]])); n = max(8, int(L.length / 0.35))
+        pts = np.array([L.interpolate(t, normalized=True).coords[0] for t in np.linspace(0, 1, n, endpoint=False)])
+        on_deck = np.array([r_edge(math.degrees(math.atan2(z, x))) + 0.6 < math.hypot(x, z) < RF - 0.3 for x, z in pts])
+        if on_deck.all(): runs = [np.arange(n + 1) % n]
+        else:
+            st = int(np.argmin(on_deck)); idx = (np.arange(n) + st) % n; runs = []; cur = []
+            for i in idx:
+                if on_deck[i]: cur.append(i)
+                elif cur: runs.append(np.array(cur)); cur = []
+            if cur: runs.append(np.array(cur))
+        P3 = np.c_[pts[:, 0], np.zeros(n), pts[:, 1]]
+        T_, S_, U_ = frames(np.vstack([P3[-1:], P3, P3[:1]]))
+        out_sign = -1.0 if hp.contains(Point(P3[0][0] + S_[1][0] * 0.3, P3[0][2] + S_[1][2] * 0.3)) else 1.0
+        lip = [(out_sign * s_, u_) for s_, u_ in rounded_rect(0.7, 1.12, 0.16, seg=2, cy=-0.52)]
+        lip = [(s_ + out_sign * 0.22, u_) for s_, u_ in lip]
+        if out_sign < 0: lip = lip[::-1]
+        for run in runs:
+            if len(run) < 3: continue
+            path = P3[run]
+            sweep(vis, "wood", path, lip, tile=(TILE, 1.0), cap=True); sweep(sol, "x", path, lip, cap=True)
+            # the cyan inlay on the inside face, and a row of little gold seed lamps on top
+            Ti, Si, Ui = frames(path)
+            strip = np.array([path - Si * out_sign * 0.14 + [0, y, 0] for y in (-0.42, -0.26)])
+            Ls = arclen(strip, 1)[0]
+            grid(vis, "glow_cyan", strip, np.stack(np.broadcast_arrays(Ls[None, :] / 8.0, np.array([[0.0], [1.0]])), -1), flip=out_sign > 0)
+            for c in path[::9][1:-1]:
+                cpath = [c + [0, 0.07 + h, 0] for h in (0.0, 0.08, 0.17, 0.21)]; rad = [0.06, 0.12, 0.08, 0.01]
+                Pq = np.array([[cc + np.array([math.cos(t) * r, 0, math.sin(t) * r]) for t in np.linspace(0, 2 * math.pi, 7)] for cc, r in zip(cpath, rad)])
+                grid(vis, "glow_gold", Pq, np.stack(np.broadcast_arrays(np.linspace(0, 1, 7)[None, :], np.linspace(0, 1, 4)[:, None]), -1), flip=False)
     # ------------------------------------------------ the solid shape: the very same floor, joists, rims (exact surfaces)
     col.add_geo(sol)
     V, F = col.arrays()
-    return vis, V, F, dict(A=A, y=Y0, gaps=gaps, span=[A_LO, A_HI], R1=R1, door_in=door_in)
+    return vis, V, F, dict(A=A, y=Y0, gaps=gaps, span=[A_LO, A_HI], R1=R1, door_in=door_in, holes=len(holes))
 
 if __name__ == "__main__":
     for k in (1, 2):

@@ -26,6 +26,7 @@ def zone_of(it):
     return 0
 for it in C["items"]:
     tag, f = it.get("tag"), it["f"]
+    if tag == "fungus": continue          # v11h: the shelf fungi stuck on the trunk led nowhere -> gone (the Glowcap Trail replaces them)
     if f == "great_hall" and it["t"][0][1] > 200: continue
     if f == "glow_flora" and abs(it["t"][0][0] + 23.63) < 0.3 and abs(it["t"][0][2] - 26.244) < 0.3: continue   # v11: makes room for the climb's first ledges          # v11: the crown's old Lodge -> the treehouse (the lift shaft runs there now)
     z = zone_of(it)
@@ -38,8 +39,12 @@ for it in C["items"]:
             mid = [round(t0[0] + mid[0], 2), round(t0[1] + mid[1], 2), round(t0[2] + mid[2], 2)]
         k = max(0, min(12, round(mid[1] / 24)))
         L.append([fi(f), fi(it["lit"]), flat(it["t"]), fi(it["col"]), k, mid]); continue
-    if tag == "pod":
-        POD.append([flat(it["t"])]); continue
+    if tag == "pod":                       # v11h: bigger (x10), still hanging from the same point, door turned sideways
+        t0 = list(it["t"][0]); sg_ = 1 if len(POD) % 2 == 0 else -1          # the door looks sideways off the bough (alternate sides):
+        t0[4] = round(math.degrees(math.atan2(-t0[2] * sg_, t0[0] * sg_)), 2)    # you run out along the bough, hop off its side, glide in
+        if os.path.exists(ROOT + "meshy/v3/own_pod_ry.json"): t0[4] = json.load(open(ROOT + "meshy/v3/own_pod_ry.json"))[len(POD)]   # (own_pod_orient.py: the way with a clear glide in)
+        t0[3] = t0[5] = 0.0; t0[6] = t0[7] = t0[8] = 10.0
+        POD.append([flat([t0])]); continue
     if tag == "hearth":
         t = it["t"][0]; H.append([t[0], t[1], t[2], t[6], z]); continue
     if tag == "critter":
@@ -84,9 +89,29 @@ for nm, col, zn in (("own_crown", "own_crown_col", 0), ("own_treehouse", "own_tr
 BNC = json.load(open(ROOT + "meshy/v3/own_bounce.json"))
 for lv_ in BNC["levels"]:
     S.append([fi("own_btower_" + lv_["v"]), 0, flat([[lv_["c"][0], lv_["c"][1], lv_["c"][2], 0, lv_["ry"], 0, 1, 1, 1]]), fi("own_btower_col")])
+# v11h THE FRONT DOOR: a bark facade + a gothic arch of roots round the front gate (own_gatefacade.py)
+S.append([fi("own_gatefacade"), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), fi("own_gatefacade_col")])
+# v11h THE GLOWCAP TRAIL: floating mushroom caps right round the tree at the Village level (own_trails.py / own_trails_build.py)
+TRL = json.load(open(ROOT + "meshy/v3/own_trails.json"))
+S.append([fi("own_trail"), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), fi("own_trail_col")])
+def _face(p, v): return round(math.degrees(math.atan2(v[0] - p[0], v[2] - p[2])), 1)
+_c0 = TRL["trails"][0]["caps"][0]; _P = TRL["trails"][0]["P"]
+_sg1 = [_c0[0], _c0[4] + 3.4, _c0[2]]; _v1 = [_P[0] * 0.9, 0, _P[2] * 0.9]
+_A2 = C["deck_c"][1]; _a = math.radians(_A2 - 100.5); _sg2 = [80.5 * math.cos(_a), D[2] + 3.3, 80.5 * math.sin(_a)]
+_a = math.radians(_A2 - 80.0); _v2 = [80.0 * math.cos(_a), 0, 80.0 * math.sin(_a)]
+TRAIL = {"signs": [[round(v, 2) for v in _sg1] + [_face(_sg1, _v1)], [round(v, 2) for v in _sg2] + [_face(_sg2, _v2)]]}
+# v11h THE MOTH RIDE (own_mothride.py): the landing mushroom on the island + the moth's route (stops: landing, Hearth, Village)
+MR = json.load(open(ROOT + "meshy/v3/own_mothride.json"))
+_lx, _ly, _lz, _top = MR["landing"]; _ry = round(math.degrees(math.atan2(_lx, _lz)), 1)      # (its +z, the moth's side, faces out)
+S.append([fi("own_moth_landing"), 0, flat([[_lx, _ly, _lz, 0, _ry, 0, 1, 1, 1]]), fi("own_moth_landing_col")])
+_ms = []
+for _k, _loc in MR["gaps"].items():                                                          # a sign over each deck stop
+    _a = math.radians(C["deck_c"][int(_k) - 1] + _loc); _p = [104.0 * math.cos(_a), D[int(_k)] + 3.4, 104.0 * math.sin(_a)]
+    _ms.append([round(_p[0], 2), round(_p[1], 2), round(_p[2], 2), _face(_p, [60.0 * math.cos(_a), 0, 60.0 * math.sin(_a)])])
+MRIDE = {"route": MR["route"], "stops": MR["stops"], "landing": MR["landing"], "ry": _face([_lx, 0, _lz], [0.0, 0, 175.0]), "signs": _ms}     # (faces the lantern path)
 CL = json.load(open(ROOT + "meshy/v3/own_climb.json")); UPD = json.load(open(ROOT + "meshy/v3/own_sinkhole.json"))
 RIDE = json.load(open(ROOT + "meshy/moth_rides.json")) if os.path.exists(ROOT + "meshy/moth_rides.json") else []     # v9 rideable moths
-DATA = {"RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
+DATA = {"TRAIL": TRAIL, "MRIDE": MRIDE, "RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
         "TH": {"sign": TH["sign"], "s": TH["sign_s"], "gp": TH["glyde_point"]}, "THP": TH.get("props", []), "THF": TH.get("fires", []), "THS": TH.get("signs", []),
         "CLIMB": {"moths": [[round(v, 2) for v in m] for m in CL["moths"]], "start": [round(v, 2) for v in CL["start"]]},
         "UPD": {"path": [[round(v, 2) for v in q] for q in UPD["moth"]], "hole": UPD["hole"]}, "BNC": {k_: BNC[k_] for k_ in ("levels", "cap_top", "H", "A", "B", "seed", "sign_bounce", "sign_secret")}, "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
@@ -121,8 +146,8 @@ HEAD = open(ROOT + "scripts/header2.txt").read()
 doc = HEAD + core + world + tail
 open(ROOT + "nightglyders2.html", "w").write(doc)
 extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
-         "hearth", "bark_critter", "pod_house", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col", "pod_house_col",
-         "own_sky_gold", "own_th_door", "own_th_door_col", "citadel_fx_fire", "own_bsh_base", "own_bsh_stem", "own_bsh_cap_v", "own_bsh_cap_t", "own_bseed"] + sorted(set(p_[0] for p_ in TH.get("props", [])))
-words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call crown climb glydept updraft rest lookout down balcony lift bounce secret found rr1 rr2 rr3 rr4 rr5".split()] + ["wd_d%d" % d for d in range(10)]
+         "hearth", "bark_critter", "own_pod_shell", "own_pod_in", "own_pod_col", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col",
+         "own_sky_gold", "own_th_door", "own_th_door_col", "citadel_fx_fire", "own_bsh_base", "own_bsh_stem", "own_bsh_cap_v", "own_bsh_cap_t", "own_bseed", "own_trail", "own_trail_col", "own_moth_landing", "own_moth_landing_col", "glow_moth_teal"] + sorted(set(p_[0] for p_ in TH.get("props", [])))
+words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call crown climb glydept updraft rest lookout down balcony lift bounce secret found glowcap mothride rr1 rr2 rr3 rr4 rr5".split()] + ["wd_d%d" % d for d in range(10)]
 json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))
 print("doc", len(doc) // 1024, "KB; files", len(set(F + extra + words)), "; statics", len(S), "limbs", len(L), "pods", len(POD))
