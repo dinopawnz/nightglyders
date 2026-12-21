@@ -987,3 +987,8 @@ user tests the BRANCH through nightglyders_v11test.html.
 - **Remote:** "Lights" panel - ALL LIGHTS, LANTERNS, POD LIGHTS. Commands `lights on|off`, `lights lanterns|pods on|off`.
 - **Cache:** FV ?v=12 for own_cave (v11i brightening never reached cached players), own_pod_shell, own_pod_in.
 - **Tests:** page test 76 PASS / 0 FAIL, remote test PASS.
+
+## 18. v11k (pushed 2026-12-21, owner approved) - darkness lift
+- `own_lift.py`: the emissive picture of the bark (trunk_base_e, trunk_mid_e, crown_fork_e, own_trunk_back), both glide-branch models (limb_long, limb_long_c) and the deck planks/wood (own_deck1/2) = old veins x1.3-1.5 + the colour picture x0.3-0.5 (cool tint on bark, warm on planks). Sources kept as `<name>_prelift.glb`, so re-running never stacks. NOTE: if own_deck.py rebuilds a deck, re-run own_lift.py afterwards (delete that deck's _prelift first).
+- FV ?v=12 on all lifted files. Players redownload ~27 MB.
+- Next (owner agreed direction): fill the empty decks (glowing moss patches, root ridges, prop groups, lit paths), vary repeated canopy pads/lanterns, fix smeared close-up Meshy textures.

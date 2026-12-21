@@ -73,7 +73,7 @@
     return n;
   }
   // per-file cache version: bump ONLY the files whose contents changed under the same name (players keep the rest cached)
-  const FV = { own_bsh_base: "?v=10", own_bsh_cap_t: "?v=10", own_bsh_cap_v: "?v=10", own_bsh_stem: "?v=10", own_btower_t: "?v=10", own_btower_v: "?v=10", own_deck1: "?v=11", own_deck1_col: "?v=11", own_deck1_colv: "?v=11", own_deck2: "?v=11", own_deck2_col: "?v=11", own_deck2_colv: "?v=11", own_cave: "?v=12", own_pod_shell: "?v=12", own_pod_in: "?v=12" };   // v11j: cave brightened (v11i) + pod windows / warm room
+  const FV = { own_bsh_base: "?v=10", own_bsh_cap_t: "?v=10", own_bsh_cap_v: "?v=10", own_bsh_stem: "?v=10", own_btower_t: "?v=10", own_btower_v: "?v=10", own_deck1: "?v=12", own_deck1_col: "?v=11", own_deck1_colv: "?v=11", own_deck2: "?v=12", own_deck2_col: "?v=11", own_deck2_colv: "?v=11", own_cave: "?v=12", own_pod_shell: "?v=12", own_pod_in: "?v=12", trunk_base_e: "?v=12", trunk_mid_e: "?v=12", crown_fork_e: "?v=12", own_trunk_back: "?v=12", limb_long: "?v=12", limb_long_c: "?v=12" };   // v11k: darkness lift   // v11j: cave brightened (v11i) + pod windows / warm room
   const url = (f) => BASE + f + (f.endsWith(".mp3") ? "" : PACKED ? ".glb.gz" : ".glb") + (FV[f] || VER);
   const model = (file, attrs, parent) => el("m-model", Object.assign({ src: url(file), collide: "false", "cast-shadows": "false" }, attrs || {}), parent);
   const LOOK = () => (SHOW_PADS ? { color: "#ff00ff", opacity: 0.35 } : { color: "#000000", visible: "false" });
