@@ -17,6 +17,7 @@ const acks = () => { const b = doc.getElementById("ng-remote"); const a = b.getA
 const lastAck = () => acks().slice(-1)[0];
 const cmd = (t, id) => ev(doc.querySelector("m-prompt"), "prompt", { value: "4593 " + t, connectionId: id === undefined ? 99 : id });
 const all = (sel) => Array.from(doc.querySelectorAll(sel));
+const DECO = JSON.parse(require("fs").readFileSync(__dirname + "/../meshy/v3/deck_deco.json", "utf8"));
 const srcIs = (m, n) => new RegExp("/" + n + "\\.glb").test(m.getAttribute("src") || "");
 const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) process.exitCode = 1; };
 
@@ -41,6 +42,12 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
   cmd("lights lanterns off"); check(/OUT/.test(lastAck()) && nL("seed_lantern_lit") === 0 && nL("seed_lantern") > 60 && nL("own_pod_lights") === 18, "lights lanterns off: lanterns swap to unlit, pods stay");
   cmd("lights off"); check(nL("seed_lantern_lit") === 0 && nL("own_pod_lights") === 0, "lights off: lanterns out + pod lights gone");
   cmd("lights on"); check(nL("seed_lantern_lit") > 60 && nL("own_pod_lights") === 18, "lights on: all back");
+  // v11l deck dressing: both deck models, the vines/lamp-posts, the prop groups, the motes
+  check(nL("own_deckdeco1") === 1 && nL("own_deckdeco2") === 1 && nL("own_hangers") === 1, "deck dressing + vines/lamp-posts are in");
+  check(nL("hearth") >= 7 && nL("lily_floor") >= DECO.filter((d) => d.f === "lily_floor").length, "deck hearths + lily lounges placed (" + nL("hearth") + " hearths)");
+  check(nL("own_th_bench") + nL("own_th_barrel") === all("m-model").filter((m) => /own_th_(bench|barrel)/.test(m.getAttribute("src") || "")).length && !DECO.some((d) => /own_th_/.test(d.f)), "no tavern benches / barrels in the deck groups");
+  const nMotes = DECO.filter((d) => (d.f === "hearth" && d.group === "hearth") || (d.f === "root_arch" && d.group === "nook") || (d.f === "giant_shroom" && d.t[6] > 3.9) || (d.f === "lily_floor" && d.t[6] > 1.2)).length;
+  check(nL("own_motes") === nMotes && nMotes > 8, "spore motes over the deck groups: " + nL("own_motes"));
   const tags = new Set(all("*").map((n) => n.tagName.toLowerCase()));
   // v9: invisible boxes are allowed (solid floors/walls of the pod, click boxes) - nothing you can SEE is a primitive
   const seenCube = all("m-cube").filter((c) => c.getAttribute("visible") !== "false" && c.getAttribute("opacity") !== "0");
@@ -101,7 +108,8 @@ const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!o
     check(n("own_pod_shell") === 18 && n("own_pod_in") === 18 && n("own_pod_col") === 18 && n("pod_house") === 0, "18 enterable pod houses (shell + room + solid), no old pods");
     check(n("own_moth_landing") === 1 && n("glow_moth_teal") >= 1 && n("wd_mothride") === 3, "Moth Ride: landing mushroom, the moth, 3 signs");
     check(n("own_gatefacade") === 1 && n("own_gatefacade_col") === 1, "front door: root facade + solid");
-    check(n("shelf_fungus") === 6, "the trunk's shelf fungi are gone (only the 6 in the cave outside the raid arena): " + n("shelf_fungus"));
+    const deckFungi = DECO.filter((d) => d.f === "shelf_fungus").length;     // v11l: the deck dressing puts some on the deck floors
+    check(n("shelf_fungus") === 6 + deckFungi, "the trunk's shelf fungi are gone (6 in the cave + " + deckFungi + " in the deck groups): " + n("shelf_fungus"));
     const zr = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
     cmd("zones on"); await sleep(400); const zon = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;
     cmd("zones off"); await sleep(400); const zoff = Array.from(doc.querySelectorAll("m-group[visible-to]")).length;

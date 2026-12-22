@@ -992,3 +992,13 @@ user tests the BRANCH through nightglyders_v11test.html.
 - `own_lift.py`: the emissive picture of the bark (trunk_base_e, trunk_mid_e, crown_fork_e, own_trunk_back), both glide-branch models (limb_long, limb_long_c) and the deck planks/wood (own_deck1/2) = old veins x1.3-1.5 + the colour picture x0.3-0.5 (cool tint on bark, warm on planks). Sources kept as `<name>_prelift.glb`, so re-running never stacks. NOTE: if own_deck.py rebuilds a deck, re-run own_lift.py afterwards (delete that deck's _prelift first).
 - FV ?v=12 on all lifted files. Players redownload ~27 MB.
 - Next (owner agreed direction): fill the empty decks (glowing moss patches, root ridges, prop groups, lit paths), vary repeated canopy pads/lanterns, fix smeared close-up Meshy textures.
+
+## 19. v11l (pushed 2026-12-21, owner approved) - dressed decks + hung lanterns/pods (after Antigravity's review)
+- `own_deckdeco.py` (Hearth + Village decks): floor grid from rays (a cell is floor only if the first thing below is this deck's floor), WALKWAYS = 4.5 m round where the bots walked (`meshy/v3/deck_trace.npy`, made by `sim_trace.py`) + 4 m round branch holes. Builds:
+  - prop groups off the walkways -> `meshy/v3/deck_deco.json` (make_mml adds them: hearths go to D.H (clickable song), bark critters to D.C (hop), the rest statics; big ones solid). Types: hearth circle (lotus hearth + 3 curved carved-bark benches), mushroom groves, critter nooks, lily lounges (lily tables + lily stools). NO tavern benches/barrels (review).
+  - `own_deckdeco1/2` visual: mossy mounds (~12 cm, ragged edge, rim tufts, clustered spores - `tex/own_gmoss_*`), path stones with glowing seams + 2-5 cap glowcap clusters, flared root ridges from the trunk (tails sink into the planks) with shelf fungi/flora on the trunk wall.
+  - RE-RUN ORDER: move deck_deco.json away + make_mml.py, then own_deckdeco.py, then make_mml.py (it must not read the world with an older dressing in it).
+- `own_lamps.py` -> `own_hangers`: every lantern/pod hook rays up; something within 34 m (70 m for pods) -> twisted vine up to it; nothing -> carved-bark lamp-post from the deck rail / beside the avenue arching over the lantern. 5 pods have nothing above within 70 m (still float - ask the owner).
+- `own_motes.py` -> `own_motes`: 16 glowing mote clouds (D.MOTES, one per deck group), turning + bobbing via m-attr-anim.
+- Tests: page 80 PASS / 0 FAIL, sim 24/24 bots. 4 tiny z-fight spots where root tails dip into planks.
+- Rejected by owner earlier and NOT used: fairy-light festoons. Not done: warm light pools (see-through layers).

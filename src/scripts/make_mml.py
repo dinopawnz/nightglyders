@@ -57,6 +57,20 @@ for it in C["items"]:
     if not col and tag != "doorframe" and os.path.exists(ROOT + "meshy/v3/" + f + "_col.glb"): col = f + "_col"     # (v9: the trunk pieces too - their bark, made solid)
     S.append([fi(f), z, flat(it["t"]), fi(col) if col else -1])
 
+# v11l: the deck dressing (own_deckdeco.py) - prop groups on the Hearth + Village decks (big props solid, flora walk-through) and
+# one flush visual per deck (moss, path stones + glowcaps, root ridges)
+if os.path.exists(ROOT + "meshy/v3/deck_deco.json"):
+    for it in json.load(open(ROOT + "meshy/v3/deck_deco.json")):
+        t_ = it["t"]
+        if it["f"] == "hearth": H.append([t_[0], t_[1], t_[2], t_[6], 0]); continue                 # clickable: stirs the tree's song
+        if it["f"] == "bark_critter": CR.append([t_[0], t_[1], t_[2], t_[4], t_[6], 0]); continue    # sways, hops + chirps when clicked
+        S.append([fi(it["f"]), 0, flat([t_]), fi(it["f"] + "_col") if it["col"] else -1])
+    for _k in (1, 2): S.append([fi("own_deckdeco%d" % _k), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), -1])
+    MOTES = [[round(it["t"][0], 2), round(it["t"][1] + 4.5, 2), round(it["t"][2], 2)] for it in json.load(open(ROOT + "meshy/v3/deck_deco.json"))
+             if (it["f"], it["group"]) in (("hearth", "hearth"), ("root_arch", "nook")) or (it["f"] == "giant_shroom" and it["t"][6] > 3.9) or (it["f"] == "lily_floor" and it["t"][6] > 1.2)]
+else:
+    MOTES = []
+if os.path.exists(ROOT + "meshy/v3/own_hangers.glb"): S.append([fi("own_hangers"), 0, flat([[0, 0, 0, 0, 0, 0, 1, 1, 1]]), -1])   # v11l vines + lamp-posts
 D = C["decks"]; EL = C["elev"]
 stops = []
 for k, (name, y) in enumerate(EL["stops"]):
@@ -115,7 +129,7 @@ for _k, _loc in MR["gaps"].items():                                             
 MRIDE = {"route": MR["route"], "stops": MR["stops"], "landing": MR["landing"], "ry": _face([_lx, 0, _lz], [0.0, 0, 175.0]), "signs": _ms}     # (faces the lantern path)
 CL = json.load(open(ROOT + "meshy/v3/own_climb.json")); UPD = json.load(open(ROOT + "meshy/v3/own_sinkhole.json"))
 RIDE = json.load(open(ROOT + "meshy/moth_rides.json")) if os.path.exists(ROOT + "meshy/moth_rides.json") else []     # v9 rideable moths
-DATA = {"RAID": RAID, "TRAIL": TRAIL, "MRIDE": MRIDE, "RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
+DATA = {"MOTES": MOTES, "RAID": RAID, "TRAIL": TRAIL, "MRIDE": MRIDE, "RIDE": RIDE, "F": F, "S": S, "CO": CO, "L": L, "POD": POD, "H": H, "C": CR, "M": M, "SW": [], "E": E, "A": A, "AMB": AMB,
         "TH": {"sign": TH["sign"], "s": TH["sign_s"], "gp": TH["glyde_point"]}, "THP": TH.get("props", []), "THF": TH.get("fires", []), "THS": TH.get("signs", []),
         "CLIMB": {"moths": [[round(v, 2) for v in m] for m in CL["moths"]], "start": [round(v, 2) for v in CL["start"]]},
         "UPD": {"path": [[round(v, 2) for v in q] for q in UPD["moth"]], "hole": UPD["hole"]}, "BNC": {k_: BNC[k_] for k_ in ("levels", "cap_top", "H", "A", "B", "seed", "sign_bounce", "sign_secret")}, "title": {"x": 0, "y": 22, "z": 290, "s": 9.0}, "hostAt": {"x": 22, "y": HOST_Y, "z": 318}}
@@ -151,7 +165,7 @@ HEAD = open(ROOT + "scripts/header2.txt").read()
 doc = HEAD + core + world + tail
 open(ROOT + "nightglyders2.html", "w").write(doc)
 extra = ["ng_sky", "ng_moon", "wd_title", "seed_lantern", "glow_moth", "glow_moth_red", "glow_moth_teal", "glow_moth_mustard", "glow_moth_cream",
-         "hearth", "bark_critter", "own_pod_shell", "own_pod_in", "own_pod_col", "own_pod_lights", "seed_lantern_lit", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col",
+         "hearth", "bark_critter", "own_pod_shell", "own_pod_in", "own_pod_col", "own_pod_lights", "seed_lantern_lit", "own_motes", "elevator_pod_e", "own_pod_floor", "own_pad", "own_pad_col", "own_pad_lit", "own_pad_red", "own_pad_teal", "own_pad_mustard", "own_pad_cream", "giant_shroom", "giant_shroom_col", "own_perch", "own_perch_lit", "own_perch_col", "shelf_fungus", "shelf_fungus_col", "hearth_col", "bark_critter_col",
          "own_sky_gold", "own_th_door", "own_th_door_col", "citadel_fx_fire", "own_bsh_base", "own_bsh_stem", "own_bsh_cap_v", "own_bsh_cap_t", "own_bseed", "own_trail", "own_trail_col", "own_moth_landing", "own_moth_landing_col", "glow_moth_teal", "rg_body", "rg_fist", "rg_base", "icq_ring", "icq_blade"] + sorted(l.strip() for l in open("/home/claude/raid/names.txt") if l.strip().startswith("icr_")) + sorted(set(p_[0] for p_ in TH.get("props", [])))
 words = ["wd_" + w for w in "cave roots hearth village lodge roostrush crews ready dance find drop safe out wins draw red teal mustard cream call crown climb glydept updraft rest lookout down balcony lift bounce secret found glowcap mothride guardian rr1 rr2 rr3 rr4 rr5".split()] + ["wd_d%d" % d for d in range(10)]
 json.dump(sorted(set(F + extra + words)), open(ROOT + "meshy/pack_list.json", "w"))

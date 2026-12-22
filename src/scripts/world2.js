@@ -237,6 +237,16 @@
       model("own_pod_shell", b, top); model("own_pod_in", b, top); colModel("own_pod_col", b, top);
     });
 
+    // ---------------------------------------------------------------- v11l SPORE MOTES (review: "subtle drifting spore motes /
+    // fireflies" above head height): one cloud of 16 glowing motes over every deck group, slowly turning and bobbing - two looping
+    // m-attr-anims per cloud, nothing scripted
+    (D.MOTES || []).forEach(([x, y, z], k) => {
+      const g = el("m-group", { x, y, z }, STAGE), bob = el("m-group", {}, g), spin = el("m-group", { ry: (k * 47) % 360 }, bob);
+      anim(bob, "y", -0.6, 0.6, 7000 + (k % 5) * 900, { pingPong: true, easing: "easeInOutSine", delay: k * 800 });
+      anim(spin, "ry", (k * 47) % 360, (k * 47) % 360 + (k % 2 ? 360 : -360), 60000 + (k % 7) * 6000);
+      model("own_motes", {}, spin);
+    });
+
     // ---------------------------------------------------------------- v11j TREE LIGHTS (owner: "some lights around the tree would be
     // awesome especially lights that we can manually turn on and off").  Fairy-light strings (own_lights.py): swags along the glide
     // branches, spirals up the trunk, swags on the deck rails, and a loop inside every pod.  Each set is its own group; switching a
